@@ -181,17 +181,17 @@ export async function agregarAlCanalIp(client, eventoId, userId) {
   await canal.permissionOverwrites.edit(userId, {
     ViewChannel: true, ReadMessageHistory: true, SendMessages: false, AddReactions: false, CreatePublicThreads: false, CreatePrivateThreads: false,
   });
-  if (info.publicada) {
-    await canal.send({ content: `# 🚀 LA IP ES: \`${info.ip}\`\n<@${userId}>`, allowedMentions: { users: [userId] } });
-  } else {
+  if (!info.publicada) {
+    // Se le apunta para mencionarle junto a todos cuando salga la IP
     const p = ipsProgramadas().find((x) => x.canalId === canal.id);
     if (p && !p.usuarios.includes(userId)) actualizarIpProgramada(canal.id, { usuarios: [...p.usuarios, userId] });
-    const cuando = p?.cuando ?? info.cuando;
-    await canal.send({
-      content: `👋 <@${userId}>, ya estás dentro. La IP saldrá aquí ${cuando ? ts(cuando, 'R') : 'pronto'} y te mencionaré.`,
-      allowedMentions: { users: [userId] },
-    });
   }
+  // Mención que se borra sola: le llega el aviso y el canal le aparece, pero no queda nada a la vista de los demás
+  const aviso = await canal.send({
+    content: info.publicada ? `<@${userId}> 👆 La IP está arriba.` : `<@${userId}>`,
+    allowedMentions: { users: [userId] },
+  });
+  setTimeout(() => aviso.delete().catch(() => {}), 5000).unref?.();
   return true;
 }
 
