@@ -208,3 +208,6 @@ export function limpiarSeguimientoEvento(eventoId) {
   guardar(false);
   return { mensajes, canal };
 }
+
+// Eventos que tienen mensajes guardados o canal de IP
+export const eventosConSeguimiento = () => [...new Set([...Object.keys(datos.mensajesEvento), ...Object.keys(datos.canalesIp)])];

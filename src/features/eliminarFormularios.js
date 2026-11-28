@@ -2,7 +2,9 @@
 // e invalida sus códigos de verificación e IPs guardadas (en el siguiente formulario tendrán un código nuevo).
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags } from 'discord.js';
 import { eventos as cfg } from '../config.js';
-import { eventosGuardados, jugador, limpiarSeguimientoEvento, quitarEvento } from '../datos.js';
+import {
+  eventosConSeguimiento, eventosGuardados, jugador, limpiarSeguimientoEvento, mensajesDeEvento, quitarEvento,
+} from '../datos.js';
 import { exarotonConfigurado, quitarWhitelist } from '../exaroton.js';
 import { nivelDe } from '../util.js';
 import { leerAceptado, mensajesDelRegistro } from './whitelist.js';
@@ -15,8 +17,8 @@ const deEvento = (m, id) => m.embeds[0]?.footer?.text?.endsWith(`evento:${id}`);
 let cacheRegistro = { cuando: 0, eventos: new Map(), cargando: null };
 async function eventosDelRegistro(guild) {
   const reg = await guild.channels.fetch(cfg.registroId).catch(() => null);
+  if (!reg) throw new Error('no encuentro el canal de registro');
   const eventos = new Map(); // id -> { nombre, inscritos, aceptados }
-  if (!reg) return eventos;
   for (const m of await mensajesDelRegistro(reg)) {
     const e = m.embeds[0];
     const id = e?.footer?.text?.match(/evento:(\d{15,})/)?.[1];
@@ -31,9 +33,32 @@ async function eventosDelRegistro(guild) {
 export function precargarEventos(guild) {
   if (cacheRegistro.cargando) return cacheRegistro.cargando;
   cacheRegistro.cargando = eventosDelRegistro(guild)
-    .then((eventos) => { cacheRegistro = { cuando: Date.now(), eventos, cargando: null }; })
+    .then((eventos) => {
+      cacheRegistro = { cuando: Date.now(), eventos, cargando: null };
+      return limpiarHuerfanos(guild, eventos);
+    })
     .catch((e) => { console.error('Leyendo eventos del registro:', e.message); cacheRegistro.cargando = null; });
   return cacheRegistro.cargando;
+}
+
+// Si un evento ya no tiene ninguna inscripción en el registro (se eliminaron sus formularios),
+// se borran sus mensajes guardados, sus archivos y su canal de IP: no se guarda nada que ya no sirva.
+async function limpiarHuerfanos(guild, eventosRegistro) {
+  for (const eventoId of eventosConSeguimiento()) {
+    if (eventosRegistro.has(eventoId)) continue;
+    await borrarSeguimiento(guild, eventoId);
+  }
+}
+
+async function borrarSeguimiento(guild, eventoId) {
+  const seguimiento = limpiarSeguimientoEvento(eventoId);
+  const { borrarArchivosMensaje } = await import('./mensajeWhitelist.js');
+  for (const m of seguimiento.mensajes) await borrarArchivosMensaje(m.id);
+  if (!seguimiento.canal) return '—';
+  return guild.channels.fetch(seguimiento.canal.canalId)
+    .then((c) => c.delete('Formularios del evento eliminados'))
+    .then(() => '🗑️ Borrado')
+    .catch(() => 'Ya no existía');
 }
 
 export const nombreEventoRegistro = (id) => cacheRegistro.eventos.get(id)?.nombre ?? null;
@@ -133,16 +158,9 @@ export async function eliminarFormularios(i) {
   }
 
   // Mensajes guardados de /mensajewhitelist (y sus archivos) y canal de /ip del evento
-  const seguimiento = limpiarSeguimientoEvento(eventoId);
-  const { borrarArchivosMensaje } = await import('./mensajeWhitelist.js');
-  for (const m of seguimiento.mensajes) await borrarArchivosMensaje(m.id);
-  let canalIp = '—';
-  if (seguimiento.canal) {
-    canalIp = await i.guild.channels.fetch(seguimiento.canal.canalId)
-      .then((c) => c.delete('Formularios del evento eliminados'))
-      .then(() => '🗑️ Borrado')
-      .catch(() => 'Ya no existía');
-  }
+  const mensajesBorrados = mensajesDeEvento(eventoId).length;
+  const canalIp = await borrarSeguimiento(i.guild, eventoId);
+  cacheRegistro.eventos.delete(eventoId); // que deje de salir en la lista al momento
 
   return i.editReply({
     content: '',
@@ -153,7 +171,7 @@ export async function eliminarFormularios(i) {
         { name: '🗂️ Inscripciones borradas', value: `${borradas} de ${inscripciones.length}`, inline: true },
         { name: '🔐 Códigos e IPs borrados', value: `${sinEventos.length}`, inline: true },
         { name: '📃 Whitelist', value: whitelist.slice(0, 1024) },
-        { name: '📨 Mensajes guardados borrados', value: `${seguimiento.mensajes.length}`, inline: true },
+        { name: '📨 Mensajes guardados borrados', value: `${mensajesBorrados}`, inline: true },
         { name: '📍 Canal de la IP', value: canalIp, inline: true },
       )],
   });
