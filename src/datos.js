@@ -23,6 +23,7 @@ datos.ipsProgramadas ??= {}; // id del canal -> { ip, cuando, usuarios: [ids], n
 // Para que a los que se acepten más tarde también les llegue todo:
 datos.mensajesEvento ??= {}; // id del evento -> [{ id, texto, conCodigo, archivos: [{ ruta, nombre }], enviadoA: [ids] }]
 datos.canalesIp ??= {}; // id del evento -> { canalId, ip, cuando, publicada }
+datos.ranking ??= { puntos: {}, mensajeId: null }; // puntos: userId -> { puntos, desde }  (/puntos y top 10)
 // Los aceptados de antes de existir los dueños pasan a ser dueños de su nametag
 for (const [clave, j] of Object.entries(datos.jugadores)) datos.duenos[clave] ??= { nametag: j.nametag, userId: j.userId, desde: Date.now() };
 
@@ -211,3 +212,35 @@ export function limpiarSeguimientoEvento(eventoId) {
 
 // Eventos que tienen mensajes guardados o canal de IP
 export const eventosConSeguimiento = () => [...new Set([...Object.keys(datos.mensajesEvento), ...Object.keys(datos.canalesIp)])];
+
+// ─── Ranking (/puntos) ───────────────────────────────────────────────────────
+// Suma (o resta, si es negativo) puntos. Nunca baja de 0; con 0 sale del ranking. Devuelve los puntos nuevos.
+export function sumarPuntos(userId, cantidad) {
+  const previo = datos.ranking.puntos[userId];
+  const puntos = Math.max(0, (previo?.puntos ?? 0) + cantidad);
+  if (puntos === 0) delete datos.ranking.puntos[userId];
+  // «desde» = cuándo llegó a su puntuación actual: en un empate va delante quien llegó antes
+  else datos.ranking.puntos[userId] = { puntos, desde: Date.now() };
+  guardar(false);
+  return puntos;
+}
+
+export const puntosDe = (userId) => datos.ranking.puntos[userId]?.puntos ?? 0;
+
+// Todos ordenados de más a menos puntos: [{ userId, puntos, desde }]
+export const clasificacion = () => Object.entries(datos.ranking.puntos)
+  .map(([userId, p]) => ({ userId, ...p }))
+  .sort((a, b) => b.puntos - a.puntos || a.desde - b.desde);
+
+export function reiniciarPuntos() {
+  const n = Object.keys(datos.ranking.puntos).length;
+  datos.ranking.puntos = {};
+  guardar(false);
+  return n;
+}
+
+export const mensajeRanking = () => datos.ranking.mensajeId;
+export function guardarMensajeRanking(id) {
+  datos.ranking.mensajeId = id;
+  guardar(false);
+}

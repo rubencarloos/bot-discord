@@ -10,6 +10,7 @@ import { registrarAsistencia } from './features/asistencia.js';
 import { registrarVerificacionMc } from './features/verificacionMc.js';
 import { registrarMensajeWhitelist } from './features/mensajeWhitelist.js';
 import { registrarIp } from './features/ip.js';
+import { registrarRanking } from './features/ranking.js';
 
 const { DISCORD_TOKEN, CLIENT_ID, GUILD_ID } = process.env;
 if (!DISCORD_TOKEN || !CLIENT_ID) {
@@ -47,6 +48,7 @@ registrarAsistencia(client);
 registrarVerificacionMc(client);
 registrarMensajeWhitelist(client);
 registrarIp(client);
+registrarRanking(client);
 
 client.once(Events.ClientReady, (c) => console.log(`✅ Conectado como ${c.user.tag}`));
 

@@ -99,3 +99,10 @@ export const verificacionMc = {
   nametagsProtegidos: [],
   seguridadId: '1573814148763222037', // foro donde se avisa de verificaciones y baneos (publicación «🔐 Seguridad»)
 };
+
+// Ranking de puntos (/puntos) y mensaje del top 10
+export const ranking = {
+  canalId: '1576364024080113714', // canal donde está el top 10 (el bot lo edita solo)
+  nivel: 5, // /puntos añadir, remover y reiniciar
+  maxPuntos: 100000, // lo máximo que se puede añadir o quitar de una vez
+};
