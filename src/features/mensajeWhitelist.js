@@ -3,7 +3,11 @@ import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import { eventos as cfg } from '../config.js';
-import { jugador } from '../datos.js';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  DIR_DATOS, guardarMensajeEvento, jugador, marcarMensajeEnviado, mensajesDeEvento,
+} from '../datos.js';
 import { nivelDe } from '../util.js';
 import { precargarEventos } from './eliminarFormularios.js';
 import { mensajesDelRegistro } from './whitelist.js';
@@ -23,6 +27,55 @@ const cabecera = (texto, conArchivos, codigo = null) =>
 function codigoDe(d) {
   const j = jugador(d.nametag);
   return j && j.userId === d.userId ? j.codigo : null;
+}
+
+// ─── Archivos guardados y reenvío ────────────────────────────────────────────
+const carpetaMensaje = (id) => path.join(DIR_DATOS, 'mensajes', id);
+
+async function guardarArchivos(id, archivos) {
+  if (!archivos.length) return [];
+  const carpeta = carpetaMensaje(id);
+  await mkdir(carpeta, { recursive: true });
+  const guardados = [];
+  for (const [n, a] of archivos.entries()) {
+    try {
+      const res = await fetch(a.url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const ruta = path.join(carpeta, `${n}-${a.name.replace(/[^\w.-]+/g, '_')}`);
+      await writeFile(ruta, Buffer.from(await res.arrayBuffer()));
+      guardados.push({ ruta, nombre: a.name });
+    } catch (e) {
+      console.error('No se pudo guardar el archivo', a.name, e.message);
+      guardados.push({ url: a.url, nombre: a.name }); // al menos se envía ahora con el enlace original
+    }
+  }
+  return guardados;
+}
+
+export function borrarArchivosMensaje(id) {
+  return rm(carpetaMensaje(id), { recursive: true, force: true }).catch(() => {});
+}
+
+// Envía un mensaje guardado a un jugador ({ userId, nametag }); devuelve true si le llegó
+async function enviarA(client, mensaje, d) {
+  const files = mensaje.archivos.map((a) => ({ attachment: a.ruta ?? a.url, name: a.nombre }));
+  return client.users.fetch(d.userId)
+    .then((u) => u.send({ content: cabecera(mensaje.texto, files.length, mensaje.conCodigo ? codigoDe(d) : null), files, allowedMentions: { parse: [] } }))
+    .then(() => true)
+    .catch(() => false);
+}
+
+// A un jugador recién aceptado: le manda los mensajes del evento que aún no ha recibido. Devuelve cuántos.
+export async function reenviarMensajesEvento(client, eventoId, d) {
+  let n = 0;
+  for (const m of mensajesDeEvento(eventoId)) {
+    if (m.enviadoA.includes(d.userId)) continue;
+    if (await enviarA(client, m, d)) {
+      marcarMensajeEnviado(eventoId, m.id, d.userId);
+      n++;
+    }
+  }
+  return n;
 }
 
 // Inscripciones del evento: [{ userId, nametag, aceptado }] sin repetir usuarios
@@ -119,17 +172,19 @@ export async function botonMensajeWhitelist(i) {
   if (accion === 'cancelar') return i.update({ content: '❎ Cancelado, no se ha enviado nada.', components: [] });
 
   await i.update({ content: `⏳ Enviando a ${b.lista.length} jugador(es)…`, components: [] });
+  // Los archivos se guardan en disco: así se pueden reenviar a los que se acepten más tarde
+  const mensaje = { id, texto: b.texto, conCodigo: b.conCodigo, archivos: await guardarArchivos(id, b.archivos), enviadoA: [], cuando: Date.now() };
   const fallos = [];
   let enviados = 0;
   for (const d of b.lista) {
-    const ok = await i.client.users.fetch(d.userId)
-      .then((u) => u.send({ content: cabecera(b.texto, b.archivos.length, b.conCodigo ? codigoDe(d) : null), files: b.archivos.map((a) => ({ attachment: a.url, name: a.name })), allowedMentions: { parse: [] } }))
-      .then(() => true)
-      .catch(() => false);
-    if (ok) enviados++;
-    else fallos.push(d);
+    const ok = await enviarA(i.client, mensaje, d);
+    if (ok) {
+      enviados++;
+      mensaje.enviadoA.push(d.userId);
+    } else fallos.push(d);
     await new Promise((r) => setTimeout(r, PAUSA_MS));
   }
+  guardarMensajeEvento(b.eventoId, mensaje);
 
   const resumen = new EmbedBuilder()
     .setTitle('📨 Mensaje enviado')

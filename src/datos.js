@@ -20,6 +20,9 @@ datos.jugadores ??= {};
 datos.staff ??= {};
 datos.duenos ??= {};
 datos.ipsProgramadas ??= {}; // id del canal -> { ip, cuando, usuarios: [ids], nombre }  (/ip con hora)
+// Para que a los que se acepten más tarde también les llegue todo:
+datos.mensajesEvento ??= {}; // id del evento -> [{ id, texto, conCodigo, archivos: [{ ruta, nombre }], enviadoA: [ids] }]
+datos.canalesIp ??= {}; // id del evento -> { canalId, ip, cuando, publicada }
 // Los aceptados de antes de existir los dueños pasan a ser dueños de su nametag
 for (const [clave, j] of Object.entries(datos.jugadores)) datos.duenos[clave] ??= { nametag: j.nametag, userId: j.userId, desde: Date.now() };
 
@@ -159,4 +162,49 @@ export function programarIp(canalId, datosIp) {
 export function quitarIpProgramada(canalId) {
   delete datos.ipsProgramadas[canalId];
   guardar(false);
+}
+
+export function actualizarIpProgramada(canalId, cambios) {
+  if (!datos.ipsProgramadas[canalId]) return;
+  Object.assign(datos.ipsProgramadas[canalId], cambios);
+  guardar(false);
+}
+
+// ─── Mensajes de /mensajewhitelist y canales de /ip por evento ───────────────
+export const DIR_DATOS = DIR;
+export const mensajesDeEvento = (eventoId) => datos.mensajesEvento[eventoId] ?? [];
+
+export function guardarMensajeEvento(eventoId, mensaje) {
+  (datos.mensajesEvento[eventoId] ??= []).push(mensaje);
+  guardar(false);
+}
+
+export function marcarMensajeEnviado(eventoId, mensajeId, userId) {
+  const m = mensajesDeEvento(eventoId).find((x) => x.id === mensajeId);
+  if (!m || m.enviadoA.includes(userId)) return;
+  m.enviadoA.push(userId);
+  guardar(false);
+}
+
+export const canalIpDe = (eventoId) => datos.canalesIp[eventoId] ?? null;
+export const eventoDeCanalIp = (canalId) => Object.keys(datos.canalesIp).find((e) => datos.canalesIp[e].canalId === canalId) ?? null;
+
+export function guardarCanalIp(eventoId, info) {
+  datos.canalesIp[eventoId] = { ...(datos.canalesIp[eventoId] ?? {}), ...info };
+  guardar(false);
+}
+
+export function quitarCanalIp(eventoId) {
+  delete datos.canalesIp[eventoId];
+  guardar(false);
+}
+
+// Borra los mensajes guardados y el canal de IP de un evento (devuelve los mensajes para borrar sus archivos)
+export function limpiarSeguimientoEvento(eventoId) {
+  const mensajes = mensajesDeEvento(eventoId);
+  const canal = canalIpDe(eventoId);
+  delete datos.mensajesEvento[eventoId];
+  delete datos.canalesIp[eventoId];
+  guardar(false);
+  return { mensajes, canal };
 }

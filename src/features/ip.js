@@ -5,7 +5,9 @@ import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, Events, MessageFlags,
   PermissionFlagsBits as P,
 } from 'discord.js';
-import { ipsProgramadas, programarIp, quitarIpProgramada } from '../datos.js';
+import {
+  actualizarIpProgramada, canalIpDe, eventoDeCanalIp, guardarCanalIp, ipsProgramadas, programarIp, quitarCanalIp, quitarIpProgramada,
+} from '../datos.js';
 import { nivelDe, rolesDesdeNivel, ts } from '../util.js';
 import { madridAUtc } from './crearEvento.js';
 import { nombreEventoRegistro, precargarEventos } from './eliminarFormularios.js';
@@ -41,6 +43,7 @@ async function publicar(client, canalId) {
   quitarIpProgramada(canalId);
   const canal = await client.channels.fetch(canalId).catch(() => null);
   if (!canal) return; // lo borraron antes de tiempo
+  if (p.eventoId) guardarCanalIp(p.eventoId, { publicada: true });
   const ids = p.usuarios;
   await canal.send({
     content: `# 🚀 LA IP ES: \`${p.ip}\`\n${menciones(ids.slice(0, 60)).join(' ')}`,
@@ -122,7 +125,8 @@ export async function comandoIp(i) {
   });
 
   // Se guarda antes de avisar, por si el bot se reinicia mientras espera
-  programarIp(canal.id, { ip, cuando, usuarios: ids, nombre });
+  programarIp(canal.id, { ip, cuando, usuarios: ids, nombre, eventoId });
+  guardarCanalIp(eventoId, { canalId: canal.id, ip, cuando, publicada: false });
   agendar(i.client, canal.id, cuando);
 
   await canal.send({
@@ -150,13 +154,38 @@ export function registrarIp(client) {
     setTimeout(() => i.channel?.delete('Canal de IP del evento borrado por el staff').catch(() => {}), 5000);
   });
 
-  // Si borran el canal antes de que salga la IP, se cancela
+  // Si borran el canal: se cancela la IP pendiente y se olvida el canal del evento
   client.on(Events.ChannelDelete, (c) => {
+    const eventoId = eventoDeCanalIp(c.id);
+    if (eventoId) quitarCanalIp(eventoId);
     if (!temporizadores.has(c.id)) return;
     clearTimeout(temporizadores.get(c.id));
     temporizadores.delete(c.id);
     quitarIpProgramada(c.id);
   });
+}
+
+// Jugador aceptado después de usar /ip: se le añade al canal. Si la IP ya salió, se le menciona con ella;
+// si no, se le apunta para mencionarle cuando salga. Devuelve true si se le ha añadido.
+export async function agregarAlCanalIp(client, eventoId, userId) {
+  const info = canalIpDe(eventoId);
+  if (!info) return false;
+  const canal = await client.channels.fetch(info.canalId).catch(() => null);
+  if (!canal) {
+    quitarCanalIp(eventoId);
+    return false;
+  }
+  await canal.permissionOverwrites.edit(userId, {
+    ViewChannel: true, ReadMessageHistory: true, SendMessages: false, AddReactions: false, CreatePublicThreads: false, CreatePrivateThreads: false,
+  });
+  if (info.publicada) {
+    await canal.send({ content: `# 🚀 LA IP ES: \`${info.ip}\`\n<@${userId}>`, allowedMentions: { users: [userId] } });
+  } else {
+    const p = ipsProgramadas().find((x) => x.canalId === info.canalId);
+    if (p && !p.usuarios.includes(userId)) actualizarIpProgramada(info.canalId, { usuarios: [...p.usuarios, userId] });
+    await canal.send({ content: `👋 <@${userId}>, ya estás dentro. La IP saldrá aquí ${ts(info.cuando, 'R')} y te mencionaré.`, allowedMentions: { users: [userId] } });
+  }
+  return true;
 }
 
 export const _test = { horaDeHoy, publicar, agendar };

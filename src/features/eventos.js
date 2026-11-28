@@ -379,11 +379,24 @@ async function aceptarUsuario(i, eventoId, userId, forzado = null) {
 
   const wl = await cambiarWhitelist(nametag, true);
 
+  // Si ya se mandaron mensajes con /mensajewhitelist o se creó el canal de /ip, también le llegan a él
+  // (import dinámico para no crear dependencias circulares entre módulos)
+  let extra = '';
+  try {
+    const { reenviarMensajesEvento } = await import('./mensajeWhitelist.js');
+    const reenviados = enviado ? await reenviarMensajesEvento(i.client, eventoId, { userId, nametag }) : 0;
+    if (reenviados) extra += `\n📨 ${reenviados} mensaje(s) anterior(es) del evento reenviado(s)`;
+  } catch (e) { console.error('Reenviando mensajes del evento:', e.message); }
+  try {
+    const { agregarAlCanalIp } = await import('./ip.js');
+    if (await agregarAlCanalIp(i.client, eventoId, userId)) extra += '\n📍 Añadido al canal de la IP';
+  } catch (e) { console.error('Añadiendo al canal de la IP:', e.message); }
+
   const actualizado = EmbedBuilder.from(mensaje.embeds[0])
     .setTitle('✅ Inscripción aceptada')
     .setColor(COLOR.ok)
     .addFields(
-      { name: '🛡️ Estado', value: `Aceptado por ${i.user} ${ts(Date.now(), 'R')}${enviado ? '\n📩 Mensaje privado enviado' : '\n⚠️ No se pudo enviar el mensaje privado (tiene los MD cerrados)'}${forzado && dueno ? `\n⚠️ Nametag quitado a <@${dueno.userId}>` : ''}` },
+      { name: '🛡️ Estado', value: `Aceptado por ${i.user} ${ts(Date.now(), 'R')}${enviado ? '\n📩 Mensaje privado enviado' : '\n⚠️ No se pudo enviar el mensaje privado (tiene los MD cerrados)'}${forzado && dueno ? `\n⚠️ Nametag quitado a <@${dueno.userId}>` : ''}${extra}` },
       { name: '📃 Whitelist', value: wl.texto },
     )
     .setFooter({ text: `Aceptado · evento:${eventoId}` });

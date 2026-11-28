@@ -2,7 +2,7 @@
 // e invalida sus códigos de verificación e IPs guardadas (en el siguiente formulario tendrán un código nuevo).
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags } from 'discord.js';
 import { eventos as cfg } from '../config.js';
-import { eventosGuardados, jugador, quitarEvento } from '../datos.js';
+import { eventosGuardados, jugador, limpiarSeguimientoEvento, quitarEvento } from '../datos.js';
 import { exarotonConfigurado, quitarWhitelist } from '../exaroton.js';
 import { nivelDe } from '../util.js';
 import { leerAceptado, mensajesDelRegistro } from './whitelist.js';
@@ -97,6 +97,7 @@ export async function eliminarFormularios(i) {
       `Se van a borrar **${inscripciones.length}** inscripción(es) del registro (${aceptadas.length} aceptada(s)).`,
       'Los jugadores aceptados se **quitarán de la whitelist** y se **borrarán sus códigos de verificación e IPs**.',
       'En el siguiente formulario que hagan recibirán un código nuevo.',
+      'También se olvidan los mensajes de /mensajewhitelist de este evento y se **borra su canal de /ip**, si existe.',
       '',
       '⚠️ **No se puede deshacer.** Los baneos de IP se mantienen.',
     ].join('\n'));
@@ -131,6 +132,18 @@ export async function eliminarFormularios(i) {
     if (ok) borradas++;
   }
 
+  // Mensajes guardados de /mensajewhitelist (y sus archivos) y canal de /ip del evento
+  const seguimiento = limpiarSeguimientoEvento(eventoId);
+  const { borrarArchivosMensaje } = await import('./mensajeWhitelist.js');
+  for (const m of seguimiento.mensajes) await borrarArchivosMensaje(m.id);
+  let canalIp = '—';
+  if (seguimiento.canal) {
+    canalIp = await i.guild.channels.fetch(seguimiento.canal.canalId)
+      .then((c) => c.delete('Formularios del evento eliminados'))
+      .then(() => '🗑️ Borrado')
+      .catch(() => 'Ya no existía');
+  }
+
   return i.editReply({
     content: '',
     embeds: [new EmbedBuilder()
@@ -140,6 +153,8 @@ export async function eliminarFormularios(i) {
         { name: '🗂️ Inscripciones borradas', value: `${borradas} de ${inscripciones.length}`, inline: true },
         { name: '🔐 Códigos e IPs borrados', value: `${sinEventos.length}`, inline: true },
         { name: '📃 Whitelist', value: whitelist.slice(0, 1024) },
+        { name: '📨 Mensajes guardados borrados', value: `${seguimiento.mensajes.length}`, inline: true },
+        { name: '📍 Canal de la IP', value: canalIp, inline: true },
       )],
   });
 }
