@@ -168,12 +168,15 @@ export function registrarIp(client) {
 // Jugador aceptado después de usar /ip: se le añade al canal. Si la IP ya salió, se le menciona con ella;
 // si no, se le apunta para mencionarle cuando salga. Devuelve true si se le ha añadido.
 export async function agregarAlCanalIp(client, eventoId, userId) {
-  const info = canalIpDe(eventoId);
-  if (!info) return false;
-  const canal = await client.channels.fetch(info.canalId).catch(() => null);
+  let info = canalIpDe(eventoId);
+  let canal = info ? await client.channels.fetch(info.canalId).catch(() => null) : null;
+  if (info && !canal) quitarCanalIp(eventoId);
+  // Si no está apuntado (canal creado antes de esta función, o datos perdidos), se busca en la categoría
   if (!canal) {
-    quitarCanalIp(eventoId);
-    return false;
+    const encontrado = await buscarCanalIp(client, eventoId);
+    if (!encontrado) return false;
+    ({ canal, info } = encontrado);
+    guardarCanalIp(eventoId, info);
   }
   await canal.permissionOverwrites.edit(userId, {
     ViewChannel: true, ReadMessageHistory: true, SendMessages: false, AddReactions: false, CreatePublicThreads: false, CreatePrivateThreads: false,
@@ -181,11 +184,33 @@ export async function agregarAlCanalIp(client, eventoId, userId) {
   if (info.publicada) {
     await canal.send({ content: `# 🚀 LA IP ES: \`${info.ip}\`\n<@${userId}>`, allowedMentions: { users: [userId] } });
   } else {
-    const p = ipsProgramadas().find((x) => x.canalId === info.canalId);
-    if (p && !p.usuarios.includes(userId)) actualizarIpProgramada(info.canalId, { usuarios: [...p.usuarios, userId] });
-    await canal.send({ content: `👋 <@${userId}>, ya estás dentro. La IP saldrá aquí ${ts(info.cuando, 'R')} y te mencionaré.`, allowedMentions: { users: [userId] } });
+    const p = ipsProgramadas().find((x) => x.canalId === canal.id);
+    if (p && !p.usuarios.includes(userId)) actualizarIpProgramada(canal.id, { usuarios: [...p.usuarios, userId] });
+    const cuando = p?.cuando ?? info.cuando;
+    await canal.send({
+      content: `👋 <@${userId}>, ya estás dentro. La IP saldrá aquí ${cuando ? ts(cuando, 'R') : 'pronto'} y te mencionaré.`,
+      allowedMentions: { users: [userId] },
+    });
   }
   return true;
+}
+
+// Busca en la categoría el canal cuyo tema acaba en "evento:<id>" y mira si la IP ya se publicó
+async function buscarCanalIp(client, eventoId) {
+  const categoria = await client.channels.fetch(ipCfg.categoriaId).catch(() => null);
+  if (!categoria?.guild) return null;
+  const canales = await categoria.guild.channels.fetch().catch(() => categoria.guild.channels.cache);
+  const canal = [...canales.values()].find((c) => c?.parentId === categoria.id && c.topic?.endsWith(`evento:${eventoId}`));
+  if (!canal) return null;
+  const mensajes = await canal.messages.fetch({ limit: 50 }).catch(() => new Map());
+  const conIp = [...mensajes.values()].find((m) => m.author?.id === client.user.id && /LA IP ES: `[^`]+`/.test(m.content ?? ''));
+  const programada = ipsProgramadas().find((x) => x.canalId === canal.id);
+  return {
+    canal,
+    info: conIp
+      ? { canalId: canal.id, ip: conIp.content.match(/LA IP ES: `([^`]+)`/)[1], publicada: true }
+      : { canalId: canal.id, ip: programada?.ip ?? null, cuando: programada?.cuando ?? null, publicada: false },
+  };
 }
 
 export const _test = { horaDeHoy, publicar, agendar };
