@@ -21,7 +21,7 @@ export const ipCfg = {
 
 const MAX_ESPERA = 2 ** 31 - 1; // límite de setTimeout (~24 días)
 const temporizadores = new Map(); // id del canal -> timeout
-const nombreCanal = (nombre) => `ip-${nombre}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+export const nombreCanal = (nombre) => `ip-${nombre}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 90) || 'ip-evento';
 
 // "HH:MM" de hoy en hora española -> timestamp (o null si no es válida)

@@ -4,7 +4,14 @@ import {
 } from 'discord.js';
 import { eventos as cfg } from '../config.js';
 import { nivelDe, ts } from '../util.js';
+import { guardarEventoPublicado } from '../datos.js';
 import { mensajeFormulario } from './eventos.js';
+
+// Lo que se guarda de cada evento (sin fechas: se sacan siempre del evento de Discord)
+export const datosGuardables = (d) => ({
+  nombre: d.nombre, descripcion: d.descripcion, min: d.min, max: d.max, duracion: d.duracion,
+  conPremio: d.conPremio, cantidad: d.cantidad ?? null, puntos: d.puntos ?? {}, portada: d.portada ?? null,
+});
 
 const ZONA = 'Europe/Madrid';
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -12,7 +19,7 @@ const pendientes = new Map(); // id -> datos del evento esperando confirmación
 
 // ─── Fechas en hora española ─────────────────────────────────────────────────
 // Partes de una fecha vista en Madrid
-function partesMadrid(ms) {
+export function partesMadrid(ms) {
   const f = new Intl.DateTimeFormat('en-GB', {
     timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).formatToParts(new Date(ms));
@@ -30,8 +37,8 @@ export function madridAUtc(y, m, d, h, min) {
   return utc;
 }
 
-const dosCifras = (n) => String(n).padStart(2, '0');
-const textoFecha = (y, m, d) => `${dosCifras(d)}/${dosCifras(m)}/${y}`;
+export const dosCifras = (n) => String(n).padStart(2, '0');
+export const textoFecha = (y, m, d) => `${dosCifras(d)}/${dosCifras(m)}/${y}`;
 
 // "Hoy", "Mañana", "Este domingo", "El próximo domingo" o "El domingo"
 export function etiquetaDia(y, m, d, ahora = Date.now()) {
@@ -45,7 +52,7 @@ export function etiquetaDia(y, m, d, ahora = Date.now()) {
   return `El ${dia}`;
 }
 
-function leerFecha(texto) {
+export function leerFecha(texto) {
   const m = texto.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
   if (!m) return null;
   const [d, mes, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -54,7 +61,7 @@ function leerFecha(texto) {
   return { y, m: mes, d };
 }
 
-function leerHora(texto) {
+export function leerHora(texto) {
   const m = texto.trim().match(/^(\d{1,2})(?:[:.h](\d{2}))?\s*h?$/i);
   if (!m) return null;
   const [h, min] = [Number(m[1]), Number(m[2] ?? 0)];
@@ -62,7 +69,7 @@ function leerHora(texto) {
 }
 
 // "1h-1h 30m" -> minutos del valor más alto (para la hora de fin del evento)
-function minutosDuracion(texto) {
+export function minutosDuracion(texto) {
   const parte = texto.split(/-|–|a /).pop();
   const h = Number(parte.match(/(\d+(?:[.,]\d+)?)\s*h/i)?.[1]?.replace(',', '.') ?? 0);
   const min = Number(parte.match(/(\d+)\s*m/i)?.[1] ?? 0);
@@ -107,6 +114,18 @@ export function textoAnuncio(d) {
       ? ['> ', '> **🎯PUNTOS DE LA LIGA🎯**', ...lineasPuntos(d.puntos).map((l) => `> - ${l}`)]
       : []),
   ].join('\n');
+}
+
+// Descripción del evento de Discord (la usan /crearevento y /modificarevento)
+export function descripcionEvento(d) {
+  return [
+    d.descripcion,
+    '',
+    `👥 ${d.min}-${d.max} jugadores · ⏱️ ${d.duracion}`,
+    d.conPremio ? `🏆 Premio: ${d.cantidad}` : '🏆 Sin premio',
+    ...(lineasPuntos(d.puntos).length ? [`🎯 Puntos de la liga: ${lineasPuntos(d.puntos).map((l) => l.replaceAll('**', '')).join(' · ')}`] : []),
+    '📝 Inscripción obligatoria mediante el formulario del servidor.',
+  ].join('\n').slice(0, 1000);
 }
 
 // ─── /crearevento ────────────────────────────────────────────────────────────
@@ -202,18 +221,9 @@ async function publicar(i, id) {
   await i.update({ content: '⏳ Publicando el evento…', embeds: [], components: [] });
 
   try {
-    const descripcionEvento = [
-      d.descripcion,
-      '',
-      `👥 ${d.min}-${d.max} jugadores · ⏱️ ${d.duracion}`,
-      d.conPremio ? `🏆 Premio: ${d.cantidad}` : '🏆 Sin premio',
-      ...(lineasPuntos(d.puntos).length ? [`🎯 Puntos de la liga: ${lineasPuntos(d.puntos).map((l) => l.replaceAll('**', '')).join(' · ')}`] : []),
-      '📝 Inscripción obligatoria mediante el formulario del servidor.',
-    ].join('\n').slice(0, 1000);
-
     const evento = await i.guild.scheduledEvents.create({
       name: d.nombre.slice(0, 100),
-      description: descripcionEvento,
+      description: descripcionEvento(d),
       scheduledStartTime: new Date(d.inicio),
       scheduledEndTime: new Date(d.fin),
       privacyLevel: GuildScheduledEventPrivacyLevel.GuildOnly,
@@ -229,10 +239,14 @@ async function publicar(i, id) {
       allowedMentions: { parse: [] },
     });
     const formulario = mensajeFormulario(i.guild, evento, { compacto: true });
-    await canal.send({
+    const mensajeForm = await canal.send({
       content: `||<@&${cfg.rolMencionarId}>||`,
       ...formulario,
       allowedMentions: { roles: [cfg.rolMencionarId] },
+    });
+    // Se guarda todo para poder cambiarlo luego con /modificarevento
+    guardarEventoPublicado(evento.id, {
+      canalId: canal.id, anuncioId: anuncio.id, formularioId: mensajeForm.id, datos: datosGuardables(d),
     });
 
     await i.editReply({

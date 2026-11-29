@@ -24,6 +24,7 @@ datos.ipsProgramadas ??= {}; // id del canal -> { ip, cuando, usuarios: [ids], n
 datos.mensajesEvento ??= {}; // id del evento -> [{ id, texto, conCodigo, archivos: [{ ruta, nombre }], enviadoA: [ids] }]
 datos.canalesIp ??= {}; // id del evento -> { canalId, ip, cuando, publicada }
 datos.asistenciaActiva ??= {}; // id del evento -> { desde, por }  (registro de asistencia encendido con /intro)
+datos.eventosPublicados ??= {}; // id del evento -> { canalId, anuncioId, formularioId, datos }  (/crearevento → /modificarevento)
 datos.ranking ??= { puntos: {}, mensajeId: null }; // puntos: userId -> { puntos, desde }  (/puntos y top 10)
 // Los aceptados de antes de existir los dueños pasan a ser dueños de su nametag
 for (const [clave, j] of Object.entries(datos.jugadores)) datos.duenos[clave] ??= { nametag: j.nametag, userId: j.userId, desde: Date.now() };
@@ -315,4 +316,24 @@ export function faltaDeMensaje(mensajeId) {
     if (f) return { userId, ...f };
   }
   return null;
+}
+
+// ─── Eventos publicados con /crearevento (para /modificarevento) ─────────────
+export const eventoPublicado = (eventoId) => datos.eventosPublicados[eventoId] ?? null;
+
+export function guardarEventoPublicado(eventoId, info) {
+  datos.eventosPublicados[eventoId] = { ...(datos.eventosPublicados[eventoId] ?? {}), ...info };
+  guardar(false);
+}
+
+// Cambia el nombre del evento en los jugadores aceptados (el código y la IP no cambian)
+export function renombrarEvento(eventoId, nombre) {
+  let n = 0;
+  for (const j of Object.values(datos.jugadores)) {
+    if (!(eventoId in j.eventos)) continue;
+    j.eventos[eventoId] = nombre;
+    n++;
+  }
+  if (n) guardar(false);
+  return n;
 }
