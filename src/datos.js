@@ -263,3 +263,47 @@ export function terminarAsistencia(eventoId) {
   guardar(false);
 }
 export const infoAsistencia = (eventoId) => datos.asistenciaActiva[eventoId] ?? null;
+
+// ─── Moderación automática ───────────────────────────────────────────────────
+datos.moderacion ??= { activado: true, faltas: {} }; // faltas: userId -> [{ id, cuando, norma, gravedad, motivo, minutos, mensajeId }]
+const DIA = 86_400_000;
+export const moderacionActivada = () => datos.moderacion.activado !== false;
+
+export function activarModeracion(activado) {
+  datos.moderacion.activado = activado;
+  guardar(false);
+}
+
+// Faltas de un usuario en los últimos X días (las más recientes al final)
+export const faltasDe = (userId, dias = 30) =>
+  (datos.moderacion.faltas[userId] ?? []).filter((f) => Date.now() - f.cuando < dias * DIA);
+
+export const mensajeYaSancionado = (mensajeId) =>
+  Object.values(datos.moderacion.faltas).some((l) => l.some((f) => f.mensajeId === mensajeId));
+
+export function anadirFalta(userId, falta) {
+  const f = { id: `${Date.now().toString(36)}${randomInt(1000, 10000)}`, cuando: Date.now(), ...falta };
+  datos.moderacion.faltas[userId] = [...faltasDe(userId, 90), f]; // se guardan 90 días como mucho
+  guardar(false);
+  return f;
+}
+
+export function quitarFalta(userId, id) {
+  const lista = datos.moderacion.faltas[userId] ?? [];
+  const falta = lista.find((f) => f.id === id) ?? null;
+  datos.moderacion.faltas[userId] = lista.filter((f) => f.id !== id);
+  if (!datos.moderacion.faltas[userId].length) delete datos.moderacion.faltas[userId];
+  guardar(false);
+  return falta;
+}
+
+export function perdonarFaltas(userId) {
+  const n = (datos.moderacion.faltas[userId] ?? []).length;
+  delete datos.moderacion.faltas[userId];
+  guardar(false);
+  return n;
+}
+
+// Faltas de todos en las últimas X horas
+export const faltasRecientes = (horas = 24) => Object.values(datos.moderacion.faltas)
+  .flat().filter((f) => Date.now() - f.cuando < horas * 3_600_000);

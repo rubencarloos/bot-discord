@@ -106,3 +106,44 @@ export const ranking = {
   nivel: 5, // /puntos añadir, remover y reiniciar
   maxPuntos: 100000, // lo máximo que se puede añadir o quitar de una vez
 };
+
+// ─── IA (Claude) ─────────────────────────────────────────────────────────────
+// Necesita la variable ANTHROPIC_API_KEY en Railway. Sin ella, la moderación y el asistente de casos están apagados.
+export const ia = {
+  modeloRapido: 'claude-haiku-5-5', // mira todos los mensajes y separa los dudosos (muy barato)
+  modeloFino: 'claude-opus-5-5', // decide las infracciones dudosas y atiende los casos
+  esfuerzo: 'low', // low | medium | high (Opus): más alto = más fino, más lento y más caro
+};
+
+// Moderación automática: filtro gratis → Haiku (todos los mensajes) → Opus (solo los dudosos, y es el único que sanciona)
+export const moderacion = {
+  registroId: '1573814148763222037', // foro donde se apunta cada sanción (publicación «🛡️ Moderación»)
+  nivelExento: 1, // desde este nivel de autoridad no se modera (el staff)
+  nivelRevisar: 2, // botón «Revertir», /moderacion historial
+  nivelExpulsar: 3, // botón «Expulsar», /moderacion perdonar
+  nivelConfigurar: 5, // /moderacion activar | desactivar
+  canalesIgnorados: [], // IDs de canales que no se moderan
+  categoriasIgnoradas: ['1573624085005738085'], // categoría de los casos (allí citan lo que dijo otro)
+  mensajesContexto: 6, // mensajes anteriores del canal que lee la IA para entender la conversación
+  // Palabras que se borran al momento sin preguntar a la IA (sanción «grave»). Se detectan aunque las escriban
+  // con números o símbolos (p3rr0, p.e.r.r.o). Ejemplo: ['palabra1', 'palabra2']
+  palabrasProhibidas: [],
+  // Aislamiento según cuántas faltas lleva en los últimos 30 días (minutos; 0 = solo aviso).
+  // Si ya pasó del último paso, se repite el último. 40320 = 28 días (lo máximo que permite Discord).
+  sanciones: {
+    leve: [0, 10, 60, 1440],
+    grave: [60, 1440, 10080],
+    muy_grave: [1440, 10080, 40320],
+  },
+  flood: { mensajes: 6, segundos: 8 }, // más de X mensajes en Y segundos = flood (sin gastar IA)
+};
+
+// Asistente de los casos (ayuda, reportes...): responde, pide pruebas y las analiza
+export const asistenteCasos = {
+  activado: true,
+  esperaSegundos: 8, // espera a que el usuario termine de escribir (varios mensajes o fotos seguidos) antes de responder
+  maxImagenes: 6, // fotos que mira por respuesta (las más recientes)
+  // En reportes con enlaces a mensajes de este servidor, el bot lee el mensaje real y, si incumple las normas,
+  // puede sancionar a su autor. Las capturas de pantalla nunca sancionan solas (se pueden falsificar): pasan al staff.
+  sancionarConEnlaces: true,
+};

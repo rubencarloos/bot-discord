@@ -8,9 +8,9 @@ const PERMISOS_USUARIO = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P
 const NOMBRE_TIPO = { reporte: 'Reporte', ayuda: 'Ayuda', postu: 'Postulación Estudio' };
 const zona = { timeZone: 'Europe/Madrid', dateStyle: 'short', timeStyle: 'medium' };
 
-const esCanalCaso = (canal) => canal?.parentId === cfg.categoriaId && canal.name?.startsWith('caso-');
+export const esCanalCaso = (canal) => canal?.parentId === cfg.categoriaId && canal.name?.startsWith('caso-');
 
-function leerTopic(canal) {
+export function leerTopic(canal) {
   const t = canal.topic ?? '';
   return { abiertoPor: t.match(/<@(\d+)>/)?.[1] ?? null, clave: t.match(/clave:([\w-]+)/)?.[1] ?? null };
 }
@@ -165,9 +165,9 @@ async function publicarEnRegistro(guild, tipo, titulo, payload) {
   return (await reg.send(payload)).url;
 }
 
-async function cerrar(i) {
+export async function cerrar(i, motivoForzado = null) {
   const canal = i.channel;
-  const motivo = i.options.getString('motivo') ?? 'Sin especificar';
+  const motivo = motivoForzado ?? i.options?.getString?.('motivo') ?? 'Sin especificar';
   await i.deferReply();
 
   const { abiertoPor, clave } = leerTopic(canal);
