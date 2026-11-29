@@ -14,9 +14,9 @@ import { bloqueImagen, fino, iaConfigurada } from '../ia.js';
 import {
   eventos, liga, normas, normativaEvento, servidor,
 } from '../textos.js';
-import { nivelDe, rolesDesdeNivel } from '../util.js';
+import { nivelDe } from '../util.js';
 import { cerrar, esCanalCaso, leerTopic } from './casos.js';
-import { decidir, sancionar } from './moderacion.js';
+import { avisarErrorIa, decidir, sancionar } from './moderacion.js';
 
 const MAX_RESPUESTAS = 15; // después de tantas respuestas sin resolver, pasa el caso al staff
 const PIE_STAFF = 'asistente:staff'; // marca: el caso ya está en manos del staff
@@ -186,12 +186,11 @@ async function construirPeticion(canal, caso, enlazados) {
 
 // ─── Responder ───────────────────────────────────────────────────────────────
 async function pasarAlStaff(canal, nota, motivo) {
-  const roles = rolesDesdeNivel(canal.guild, cfgCasos.nivelVer);
   await canal.send({
-    content: roles.map((r) => `<@&${r}>`).join(' ') || undefined,
+    // Sin menciones: el staff lo ve en el canal del caso, sin notificaciones
     embeds: [new EmbedBuilder().setColor(COLOR.staff).setTitle('📋 Resumen para el staff')
       .setDescription((nota || motivo).slice(0, 4000)).setFooter({ text: PIE_STAFF })],
-    allowedMentions: { roles },
+    allowedMentions: { parse: [] },
   });
 }
 
@@ -245,6 +244,7 @@ async function responder(canal) {
     if (r.estado === 'staff') await pasarAlStaff(canal, r.nota_staff, 'El usuario necesita a alguien del staff.');
   } catch (e) {
     console.error('Asistente de casos:', e.message);
+    await avisarErrorIa(canal.client, e);
   } finally {
     ocupados.delete(canal.id);
   }

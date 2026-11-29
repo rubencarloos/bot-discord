@@ -64,8 +64,8 @@ async function crearCanal(guild, nombre, topic, usuarios, payload) {
     ],
   });
   await canal.send({
-    content: [...miembros.map((id) => `<@${id}>`), ...staff.map((id) => `<@&${id}>`)].join(' '),
-    allowedMentions: { users: miembros, roles: staff },
+    // Sin menciones: nadie recibe notificación al abrir el caso (quien lo abre tiene el botón «Ir al caso»)
+    allowedMentions: { parse: [] },
     ...payload,
   });
   return canal;
@@ -215,7 +215,7 @@ export async function cerrar(i, motivoForzado = null) {
     allowedMentions: { parse: [] },
   });
 
-  await i.editReply(`🔒 Caso cerrado por ${i.user}. Registro guardado: ${url}\nEste canal se borrará en 5 segundos.`);
+  await i.editReply({ content: `🔒 Caso cerrado por ${i.user}. Registro guardado: ${url}\nEste canal se borrará en 5 segundos.`, allowedMentions: { parse: [] } });
   setTimeout(() => canal.delete(`Caso cerrado por ${i.user.tag}`).catch(console.error), 5000);
 }
 
@@ -264,7 +264,7 @@ async function reabrir(i) {
 
   const aviso = new EmbedBuilder()
     .setTitle(`🔁 ${nombre} reabierto`)
-    .setDescription(`Caso reabierto por ${i.user}. Se ha vuelto a llamar a todos los implicados.\nRegistro anterior: ${entrada.url}`)
+    .setDescription(`Caso reabierto por ${i.user}. Se ha vuelto a añadir a todos los implicados.\nRegistro anterior: ${entrada.url}`)
     .setColor(0xfee75c)
     .setTimestamp();
   const canal = await crearCanal(
@@ -281,7 +281,7 @@ async function cambiarUsuario(i, unir) {
     await i.channel.permissionOverwrites.edit(usuario.id, Object.fromEntries(
       ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'AttachFiles', 'EmbedLinks'].map((p) => [p, true]),
     ));
-    return i.reply(`➕ ${usuario} se ha unido al caso (añadido por ${i.user}).`);
+    return i.reply({ content: `➕ ${usuario} se ha unido al caso (añadido por ${i.user}).`, allowedMentions: { parse: [] } });
   }
   await i.channel.permissionOverwrites.delete(usuario.id);
   return i.reply({ content: `➖ **${usuario.tag}** ha sido expulsado del caso por ${i.user}.`, allowedMentions: { parse: [] } });

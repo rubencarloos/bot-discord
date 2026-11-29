@@ -299,10 +299,73 @@ export async function revisarMensaje(m) {
     });
   } catch (e) {
     console.error('Moderación:', e.message);
+    await avisarErrorIa(m.client, e);
     return null;
   } finally {
     enRevision.delete(m.id);
   }
+}
+
+// ─── Errores de la IA: se guardan para /moderacion estado y se avisan en el registro (como mucho cada 15 min) ─
+export let ultimoErrorIa = null; // { cuando, texto }
+let ultimoAvisoError = 0;
+export const textoError = (e) => `${e?.status ? `HTTP ${e.status} · ` : ''}${e?.error?.error?.message ?? e?.message ?? String(e)}`.slice(0, 900);
+
+export async function avisarErrorIa(client, e) {
+  ultimoErrorIa = { cuando: Date.now(), texto: textoError(e) };
+  if (Date.now() - ultimoAvisoError < 15 * 60_000) return;
+  ultimoAvisoError = Date.now();
+  await avisarStaff(client, new EmbedBuilder().setColor(COLOR.muy_grave).setTitle('⚠️ La IA está fallando')
+    .setDescription(`No he podido analizar mensajes con Claude. Mientras tanto solo funciona el filtro gratis.\n\`\`\`${ultimoErrorIa.texto}\`\`\``)
+    .setFooter({ text: 'Usa /moderacion probar para ver en qué paso falla · este aviso se repite como mucho cada 15 min' }).setTimestamp());
+}
+
+// ─── /moderacion probar: pasa un texto por todos los pasos y dice qué pasa en cada uno ─
+async function probar(i) {
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  const texto = i.options.getString('texto', true);
+  const usuario = i.options.getUser('usuario');
+  const pasos = [];
+  const paso = (nombre, valor) => pasos.push({ name: nombre, value: corta(valor, 1000) });
+
+  paso('⚙️ Moderación', moderacionActivada() ? '🟢 Activada' : '🔴 Desactivada (`/moderacion activar`)');
+  paso('🔑 Clave de la IA', iaConfigurada() ? '🟢 `ANTHROPIC_API_KEY` puesta' : '🔴 No está `ANTHROPIC_API_KEY` en Railway (o el bot no se ha reiniciado)');
+  if (usuario) {
+    const member = await i.guild.members.fetch(usuario.id).catch(() => null);
+    const nivel = nivelDe(member);
+    paso(`👤 ${usuario.tag}`, !member ? 'No está en el servidor.'
+      : usuario.bot ? '🔴 Es un bot: no se modera.'
+        : nivel >= cfg.nivelExento ? `🔴 **No se le modera**: tiene nivel de autoridad ${nivel === 99 ? 'de dueño' : nivel} (se salta desde el nivel ${cfg.nivelExento}).`
+          : '🟢 Se le modera (no tiene nivel de autoridad).');
+  }
+  if (ignorado(i.channel)) paso('📍 Este canal', '🔴 Está en la lista de canales o categorías que no se moderan.');
+
+  const palabra = palabraProhibida(texto);
+  paso('1️⃣ Filtro gratis', palabra ? `🚫 Palabra prohibida «${palabra}»: se borraría sin preguntar a la IA.` : `Nada (${cfg.palabrasProhibidas.length} palabra(s) en la lista).`);
+
+  if (iaConfigurada()) {
+    const contenido = [{ type: 'text', text: `MENSAJE A REVISAR (prueba):\n${texto}` }];
+    let t0 = Date.now();
+    try {
+      const t = await rapido({ sistema: SISTEMA_TRIAJE, contenido, esquema: ESQUEMA_TRIAJE });
+      paso('2️⃣ Haiku (filtra)', `${t.rechazo ? '⚠️ No ha querido valorarlo → pasa a Opus' : { ok: '✅ ok → se queda aquí', dudoso: '⚠️ dudoso → pasa a Opus', infraccion: '❌ infracción → pasa a Opus' }[t.v]} · ${Date.now() - t0} ms`);
+    } catch (e) {
+      paso('2️⃣ Haiku (filtra)', `❌ Error: \`${textoError(e)}\``);
+    }
+    t0 = Date.now();
+    try {
+      const d = await fino({ sistema: SISTEMA_DECISION, mensajes: [{ role: 'user', content: contenido }], esquema: ESQUEMA_DECISION });
+      paso('3️⃣ Opus (decide)', d.rechazo ? '⚠️ No ha querido valorarlo (iría a «Revisar a mano»)'
+        : d.infringe ? `❌ Sancionaría · norma ${d.norma} (${NORMAS[d.norma] ?? '?'}) · ${GRAVEDAD[d.gravedad]}\n> ${d.motivo_usuario} · ${Date.now() - t0} ms`
+          : `✅ No incumple · ${Date.now() - t0} ms`);
+    } catch (e) {
+      paso('3️⃣ Opus (decide)', `❌ Error: \`${textoError(e)}\``);
+    }
+  }
+  if (ultimoErrorIa) paso('🕒 Último error con mensajes reales', `${ts(ultimoErrorIa.cuando, 'R')}: \`${ultimoErrorIa.texto}\``);
+  return i.editReply({ embeds: [new EmbedBuilder().setTitle('🧪 Prueba de moderación').setColor(COLOR.info)
+    .setDescription(`>>> ${corta(texto, 500)}`).addFields(pasos.slice(0, 25))
+    .setFooter({ text: 'Opus se prueba siempre aquí; con mensajes reales solo se usa si Haiku no dice «ok»' })] });
 }
 
 // ─── Botones del registro ────────────────────────────────────────────────────
@@ -340,6 +403,7 @@ export async function comandoModeracion(i) {
     return i.reply({ content: `⛔ Necesitas nivel de autoridad ${necesario} o superior.`, flags: MessageFlags.Ephemeral });
   }
   const efimero = { flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } };
+  if (sub === 'probar') return probar(i);
 
   if (sub === 'activar' || sub === 'desactivar') {
     activarModeracion(sub === 'activar');
@@ -354,6 +418,8 @@ export async function comandoModeracion(i) {
           { name: 'IA', value: iaConfigurada() ? '🟢 Conectada' : '🔴 Falta `ANTHROPIC_API_KEY` en Railway (solo funciona el filtro gratis)', inline: true },
           { name: 'Últimas 24 h', value: `${hoy.length} sanción(es)`, inline: true },
           { name: 'Palabras prohibidas', value: `${cfg.palabrasProhibidas.length} en la lista`, inline: true },
+          { name: 'Último error de la IA', value: ultimoErrorIa ? `${ts(ultimoErrorIa.cuando, 'R')}\n\`${ultimoErrorIa.texto}\`` : 'Ninguno ✅' },
+          { name: 'Quién se salta la moderación', value: `El staff (nivel ${cfg.nivelExento} o más), el dueño del servidor y los bots.` },
         )],
       ...efimero,
     });
