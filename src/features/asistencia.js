@@ -32,14 +32,22 @@ function enCurso(ev, ahora = Date.now()) {
   return ev.status === Estado.Active || ahora <= finDe(ev);
 }
 
-// Evento al que pertenece un /intro: el que está activo en Discord o, si no, el que empieza más cerca de ahora
-// (como mucho 12 h antes de su hora y sin haber terminado)
+// Evento al que pertenece un /intro: solo uno que YA haya llegado a su hora de inicio (o esté iniciado en Discord)
+// y no haya terminado. Si hay varios, el que empezó más tarde (el más reciente).
 export function eventoParaIntro(evs, ahora = Date.now()) {
   const candidatos = [...evs.values()].filter((ev) => enCurso(ev, ahora)
-    && (ev.status === Estado.Active || ev.scheduledStartTimestamp - ahora <= 12 * 3600_000));
-  return candidatos.sort((a, b) => (b.status === Estado.Active) - (a.status === Estado.Active)
-    || Math.abs(a.scheduledStartTimestamp - ahora) - Math.abs(b.scheduledStartTimestamp - ahora))[0] ?? null;
+    && (ev.status === Estado.Active || ev.scheduledStartTimestamp <= ahora));
+  return candidatos.sort((a, b) => b.scheduledStartTimestamp - a.scheduledStartTimestamp)[0] ?? null;
 }
+
+// Próximo evento que aún no ha empezado (para avisar al op de cuánto falta)
+export function proximoEvento(evs, ahora = Date.now()) {
+  return [...evs.values()]
+    .filter((ev) => ev.status === Estado.Scheduled && ev.scheduledStartTimestamp > ahora)
+    .sort((a, b) => a.scheduledStartTimestamp - b.scheduledStartTimestamp)[0] ?? null;
+}
+
+const horaMadrid = (ms) => new Date(ms).toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' });
 
 // ─── Nametag -> usuario de Discord (inscripciones aceptadas) ────────────────
 async function cargarInscritos(guild) {
@@ -221,7 +229,11 @@ export async function alLeerConsola(client, linea) {
     const evs = await guild.scheduledEvents.fetch().catch(() => null);
     const ev = evs && eventoParaIntro(evs);
     if (!ev) {
-      await avisarJugador(nametag, '[Tmb] No hay ningún evento de Discord programado ahora: el registro de asistencia no se ha activado.', 'red');
+      const proximo = evs && proximoEvento(evs);
+      const faltan = proximo ? Math.ceil((proximo.scheduledStartTimestamp - Date.now()) / 60_000) : 0;
+      await avisarJugador(nametag, proximo
+        ? `[Tmb] Registro de asistencia NO activado: «${proximo.name}» empieza a las ${horaMadrid(proximo.scheduledStartTimestamp)} (faltan ${faltan >= 60 ? `${Math.floor(faltan / 60)} h ${faltan % 60} min` : `${faltan} min`}). Usa /intro cuando llegue la hora.`
+        : '[Tmb] Registro de asistencia NO activado: no hay ningún evento en curso ahora mismo.', 'yellow');
       continue;
     }
     if (asistenciaActiva(ev.id)) continue; // ya estaba en marcha
