@@ -307,3 +307,12 @@ export function perdonarFaltas(userId) {
 // Faltas de todos en las últimas X horas
 export const faltasRecientes = (horas = 24) => Object.values(datos.moderacion.faltas)
   .flat().filter((f) => Date.now() - f.cuando < horas * 3_600_000);
+
+// Falta que borró un mensaje concreto (para cuando alguien reporta un mensaje que ya no existe): { userId, ...falta } o null
+export function faltaDeMensaje(mensajeId) {
+  for (const [userId, lista] of Object.entries(datos.moderacion.faltas)) {
+    const f = lista.find((x) => x.mensajeId === mensajeId);
+    if (f) return { userId, ...f };
+  }
+  return null;
+}

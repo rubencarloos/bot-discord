@@ -9,7 +9,7 @@ import {
 } from 'discord.js';
 import { moderacion as cfg } from '../config.js';
 import {
-  activarModeracion, anadirFalta, faltasDe, faltasRecientes, mensajeYaSancionado, moderacionActivada, perdonarFaltas, quitarFalta,
+  activarModeracion, anadirFalta, faltaDeMensaje, faltasDe, faltasRecientes, mensajeYaSancionado, moderacionActivada, perdonarFaltas, quitarFalta,
 } from '../datos.js';
 import { bloqueImagen, fino, iaConfigurada, rapido, titulosNormas } from '../ia.js';
 import { normas } from '../textos.js';
@@ -175,7 +175,9 @@ export async function sancionar({ guild, userId, norma, gravedad, motivo, resume
     aislado = member.moderatable
       && await member.timeout(minutos * 60_000, `Norma ${norma}: ${corta(resumen || motivo, 400)}`).then(() => true).catch(() => false);
   }
-  const falta = anadirFalta(userId, { norma, gravedad, motivo, minutos: aislado ? minutos : 0, mensajeId: mensaje?.id ?? null });
+  const falta = anadirFalta(userId, {
+    norma, gravedad, motivo, minutos: aislado ? minutos : 0, mensajeId: mensaje?.id ?? null, canalId, contenido: corta(contenido, 500),
+  });
 
   // Aviso al usuario
   const dm = [
@@ -204,7 +206,7 @@ export async function sancionar({ guild, userId, norma, gravedad, motivo, resume
       },
       { name: '🔎 Detectado por', value: origen, inline: true },
     )
-    .setFooter({ text: `falta:${falta.id}${avisado === false ? ' · MD cerrados: no se le ha podido avisar' : ''}` })
+    .setFooter({ text: `falta:${falta.id}${mensaje?.id ? ` · msg:${mensaje.id}` : ''}${avisado === false ? ' · MD cerrados: no se le ha podido avisar' : ''}` })
     .setTimestamp();
   if (contenido) embed.addFields({ name: '💬 Mensaje', value: `>>> ${corta(contenido, 900)}` });
   embed.addFields({ name: '🧾 Análisis', value: corta(resumen || motivo, 1000) });
@@ -249,6 +251,43 @@ export async function avisarStaff(client, embed, components = []) {
     hilo = null;
     return null;
   }
+}
+
+// ─── Buscar un mensaje borrado en el registro ────────────────────────────────
+// Para reportes de mensajes que ya no existen: primero en los datos guardados y, si no, en el canal de registro.
+// Devuelve { userId, norma, gravedad, motivo, contenido, sancion, cuando } o null.
+export async function buscarEnRegistro(client, mensajeId) {
+  const f = faltaDeMensaje(mensajeId);
+  if (f) {
+    return { userId: f.userId, norma: f.norma, gravedad: f.gravedad, motivo: f.motivo, contenido: f.contenido ?? null, sancion: textoSancion(f.minutos), cuando: f.cuando, revertida: false };
+  }
+  try {
+    const h = await hiloModeracion(client);
+    let antes;
+    for (let pagina = 0; pagina < 5; pagina++) {
+      const lote = await h.messages.fetch({ limit: 100, before: antes });
+      if (!lote.size) break;
+      for (const m of lote.values()) {
+        const e = m.embeds.find((x) => x.footer?.text?.includes(`msg:${mensajeId}`));
+        if (!e) continue;
+        const campo = (n) => e.fields.find((x) => x.name.includes(n))?.value ?? '';
+        return {
+          userId: campo('Usuario').match(/<@(\d+)>/)?.[1] ?? null,
+          norma: Number(campo('Norma').match(/^\d+/)?.[0]) || null,
+          gravedad: campo('Gravedad'),
+          motivo: campo('Análisis'),
+          contenido: campo('Mensaje').replace(/^>>> /, '') || null,
+          sancion: campo('Sanción').split(' · ')[0],
+          cuando: m.createdTimestamp,
+          revertida: e.fields.some((x) => x.name.includes('Revertido')),
+        };
+      }
+      antes = lote.last().id;
+    }
+  } catch (e) {
+    console.error('Buscando en el registro de moderación:', e.message);
+  }
+  return null;
 }
 
 // ─── Revisión de cada mensaje ────────────────────────────────────────────────

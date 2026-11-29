@@ -141,6 +141,7 @@ export const moderacion = {
 // Asistente de los casos (ayuda, reportes...): responde, pide pruebas y las analiza
 export const asistenteCasos = {
   activado: true,
+  esfuerzo: 'medium', // cuánto razona Opus en los casos (low | medium | high). Hay pocos casos: sale barato
   esperaSegundos: 8, // espera a que el usuario termine de escribir (varios mensajes o fotos seguidos) antes de responder
   maxImagenes: 6, // fotos que mira por respuesta (las más recientes)
   // En reportes con enlaces a mensajes de este servidor, el bot lee el mensaje real y, si incumple las normas,
