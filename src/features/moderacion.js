@@ -361,7 +361,7 @@ export async function avisarErrorIa(client, e) {
   if (Date.now() - ultimoAvisoError < 15 * 60_000) return;
   ultimoAvisoError = Date.now();
   await avisarStaff(client, new EmbedBuilder().setColor(COLOR.muy_grave).setTitle('⚠️ La IA está fallando')
-    .setDescription(`No he podido analizar mensajes con Claude. Mientras tanto solo funciona el filtro gratis.\n\`\`\`${ultimoErrorIa.texto}\`\`\``)
+    .setDescription(`No he podido usar Claude (moderación o asistente de casos). Mientras falle, la moderación solo usa el filtro gratis.\n\`\`\`${ultimoErrorIa.texto}\`\`\``)
     .setFooter({ text: 'Usa /moderacion probar para ver en qué paso falla · este aviso se repite como mucho cada 15 min' }).setTimestamp());
 }
 

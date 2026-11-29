@@ -117,7 +117,7 @@ export const ia = {
 
 // Moderación automática: filtro gratis → Haiku (todos los mensajes) → Opus (solo los dudosos, y es el único que sanciona)
 export const moderacion = {
-  registroId: '1573814148763222037', // foro donde se apunta cada sanción (publicación «🛡️ Moderación»)
+  registroId: '1576515301263278120', // canal donde se apunta cada sanción y los avisos de la IA (si es un foro: publicación «🛡️ Moderación»)
   nivelExento: 1, // desde este nivel de autoridad no se modera (el staff)
   nivelRevisar: 2, // botón «Revertir», /moderacion historial
   nivelExpulsar: 3, // botón «Expulsar», /moderacion perdonar

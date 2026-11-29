@@ -10,15 +10,25 @@ const api = () => (cliente ??= new Anthropic({ maxRetries: 2, timeout: 60_000 })
 const TIPOS_IMAGEN = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const MAX_IMAGEN = 5 * 1024 * 1024;
 
+// Tipo real de la imagen mirando sus primeros bytes (Discord a veces dice webp cuando es png, etc.)
+export function tipoReal(buf) {
+  if (buf.length >= 8 && buf[0] === 0x89 && buf.toString('ascii', 1, 4) === 'PNG') return 'image/png';
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length >= 6 && buf.toString('ascii', 0, 4) === 'GIF8') return 'image/gif';
+  if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
 // Descarga un adjunto de Discord y lo prepara para Claude (o null si no es una imagen válida)
 export async function bloqueImagen(adjunto) {
-  const tipo = adjunto.contentType?.split(';')[0];
-  if (!TIPOS_IMAGEN.includes(tipo) || adjunto.size > MAX_IMAGEN) return null;
+  if (!adjunto.contentType?.startsWith('image/') || adjunto.size > MAX_IMAGEN) return null;
   try {
     const res = await fetch(adjunto.url, { signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return null;
-    const data = Buffer.from(await res.arrayBuffer()).toString('base64');
-    return { type: 'image', source: { type: 'base64', media_type: tipo, data } };
+    const buf = Buffer.from(await res.arrayBuffer());
+    const tipo = tipoReal(buf);
+    if (!TIPOS_IMAGEN.includes(tipo) || buf.length > MAX_IMAGEN) return null;
+    return { type: 'image', source: { type: 'base64', media_type: tipo, data: buf.toString('base64') } };
   } catch {
     return null;
   }
