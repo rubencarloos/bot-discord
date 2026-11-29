@@ -1,13 +1,17 @@
-// Registro de asistencia: mientras dura un evento, mira cada minuto quién está conectado
-// en el servidor de Minecraft (exaroton) y lo apunta una sola vez en el foro de asistencia
-// (una publicación «Evento NOMBRE» por evento),
+// Registro de asistencia: se enciende cuando un op pone /intro en el servidor de Minecraft.
+// Desde ahí, hasta que acaba el evento, mira cada minuto quién está conectado (exaroton)
+// y lo apunta una sola vez en el foro de asistencia (una publicación «Evento NOMBRE» por evento),
 // junto con su usuario de Discord (sacado de las inscripciones aceptadas).
 import {
   ChannelFlags, ChannelType, EmbedBuilder, Events, GuildScheduledEventStatus as Estado, ThreadAutoArchiveDuration,
 } from 'discord.js';
 import { eventos as cfg } from '../config.js';
-import { exarotonConfigurado, infoServidor } from '../exaroton.js';
+import {
+  activarAsistencia, asistenciaActiva, eventosConAsistencia, infoAsistencia, terminarAsistencia,
+} from '../datos.js';
+import { exarotonConfigurado, infoServidor, verOps } from '../exaroton.js';
 import { ts } from '../util.js';
+import { comandoServidor, escucharConsola } from './verificacionMc.js';
 import { leerAceptado, mensajesDelRegistro } from './whitelist.js';
 
 const INTERVALO_MS = 60_000;
@@ -20,11 +24,21 @@ let inscritos = { cuando: 0, porNametag: new Map() };
 let trabajando = false;
 
 // ─── Ventana del evento ──────────────────────────────────────────────────────
+const finDe = (ev) => (ev.scheduledEndTimestamp ?? ev.scheduledStartTimestamp + 3 * 3600_000) + cfg.margenFinMin * 60_000;
+
+// Sigue en curso hasta su hora de fin (+ margen), salvo que se haya cancelado o terminado en Discord
 function enCurso(ev, ahora = Date.now()) {
   if (ev.status === Estado.Canceled || ev.status === Estado.Completed) return false;
-  const inicio = ev.scheduledStartTimestamp;
-  const fin = (ev.scheduledEndTimestamp ?? inicio + 3 * 3600_000) + cfg.margenFinMin * 60_000;
-  return ev.status === Estado.Active || (ahora >= inicio && ahora <= fin);
+  return ev.status === Estado.Active || ahora <= finDe(ev);
+}
+
+// Evento al que pertenece un /intro: el que está activo en Discord o, si no, el que empieza más cerca de ahora
+// (como mucho 12 h antes de su hora y sin haber terminado)
+export function eventoParaIntro(evs, ahora = Date.now()) {
+  const candidatos = [...evs.values()].filter((ev) => enCurso(ev, ahora)
+    && (ev.status === Estado.Active || ev.scheduledStartTimestamp - ahora <= 12 * 3600_000));
+  return candidatos.sort((a, b) => (b.status === Estado.Active) - (a.status === Estado.Active)
+    || Math.abs(a.scheduledStartTimestamp - ahora) - Math.abs(b.scheduledStartTimestamp - ahora))[0] ?? null;
 }
 
 // ─── Nametag -> usuario de Discord (inscripciones aceptadas) ────────────────
@@ -94,7 +108,11 @@ function leerLineas(m) {
 }
 const nametagDeLinea = (l) => l.match(/^`\d+\.` \S+ `([^`]+)`/)?.[1]?.toLowerCase();
 
-function construir(ev, lineas, vivo) {
+const CAMPO_INICIO = '▶️ Registro iniciado';
+const textoInicio = (info) => (info ? `Por \`${info.por}\` con **/intro** · ${ts(info.desde, 't')}` : null);
+const inicioDeMensaje = (m) => m?.embeds[0]?.fields?.find((f) => f.name === CAMPO_INICIO)?.value ?? null;
+
+function construir(ev, lineas, vivo, inicio = null) {
   const trozos = [[]];
   let largo = 0;
   for (const l of lineas) {
@@ -112,6 +130,7 @@ function construir(ev, lineas, vivo) {
           { name: '📅 Evento', value: `${ts(ev.scheduledStartTimestamp)}\n[Ver evento](${ev.url})`, inline: true },
           { name: '👥 Conectados', value: `**${lineas.length}** jugador(es)${sinInscripcion ? `\n⚠️ ${sinInscripcion} sin inscripción aceptada` : ''}`, inline: true },
         );
+      if (inicio) e.addFields({ name: CAMPO_INICIO, value: inicio, inline: true });
     }
     return e;
   });
@@ -129,21 +148,28 @@ async function revisar(client) {
   try {
     for (const guild of client.guilds.cache.values()) {
       const evs = await guild.scheduledEvents.fetch().catch(() => null);
-      const activos = [...(evs?.values() ?? [])].filter((ev) => enCurso(ev));
-      // Cerrar los que ya terminaron (pasar el mensaje a "Asistencia final")
-      for (const [id, m] of mensajes) {
-        const ev = evs?.get(id);
-        if (ev && enCurso(ev)) continue;
-        if (ev) await editarMensaje(m, construir(ev, leerLineas(m), false)).catch(() => {});
+      if (!evs) continue;
+      const canal = await guild.channels.fetch(cfg.asistenciaId).catch(() => null);
+      const canalOk = Boolean(canal && (canal.isTextBased() || canal.type === ChannelType.GuildForum));
+
+      // Solo los eventos en los que un op ha puesto /intro. Los que ya acabaron pasan a «Asistencia final».
+      const activos = [];
+      for (const id of eventosConAsistencia()) {
+        const ev = evs.get(id);
+        if (ev && enCurso(ev)) { activos.push(ev); continue; }
+        if (ev && canalOk) {
+          const m = await buscarMensaje(canal, ev).catch(() => null);
+          if (m) await editarMensaje(m, construir(ev, leerLineas(m), false, inicioDeMensaje(m))).catch(() => {});
+        }
         mensajes.delete(id);
+        terminarAsistencia(id);
       }
       if (!activos.length) continue;
+      if (!canalOk) { console.error('⚠️ No encuentro el canal de asistencia', cfg.asistenciaId); continue; }
 
       const servidor = await infoServidor().catch((e) => { console.error('exaroton:', e.message); return null; });
       if (servidor?.status !== 1) continue; // 1 = encendido
       const conectados = servidor.players?.list ?? [];
-      const canal = await guild.channels.fetch(cfg.asistenciaId).catch(() => null);
-      if (!canal || !(canal.isTextBased() || canal.type === ChannelType.GuildForum)) { console.error('⚠️ No encuentro el canal de asistencia', cfg.asistenciaId); continue; }
 
       for (const ev of activos) {
         const existente = await buscarMensaje(canal, ev);
@@ -160,7 +186,7 @@ async function revisar(client) {
           const discord = ins?.usuarioId ? `<@${ins.usuarioId}>` : '_Discord desconocido_';
           lineas.push(`\`${lineas.length + 1}.\` ${icono} \`${nametag}\` · ${discord} · ${ts(Date.now(), 't')}`);
         }
-        const payload = construir(ev, lineas, true);
+        const payload = construir(ev, lineas, true, textoInicio(infoAsistencia(ev.id)) ?? inicioDeMensaje(existente));
         if (existente) await editarMensaje(existente, payload);
         else mensajes.set(ev.id, await crearMensaje(canal, ev, payload));
       }
@@ -172,11 +198,46 @@ async function revisar(client) {
   }
 }
 
+// ─── /intro en el servidor de Minecraft ──────────────────────────────────────
+// Paper escribe en consola: "[12:00:00 INFO]: Nametag issued server command: /intro ..."
+const RE_INTRO = /(?:^|[\s:\]])(\w{1,16}) issued server command: \/intro(?:\s|$)/i;
+const avisarJugador = (nametag, texto, color) => comandoServidor(`tellraw ${nametag} ${JSON.stringify({ text: texto, color })}`);
+
+async function esOp(nametag) {
+  try {
+    const ops = await verOps();
+    return ops.some((n) => String(n).toLowerCase() === nametag.toLowerCase());
+  } catch (e) {
+    console.error('No he podido leer la lista de ops de exaroton:', e.message);
+    return true; // /intro ya suele ser solo para ops: mejor no perder el registro por un fallo de exaroton
+  }
+}
+
+export async function alLeerConsola(client, linea) {
+  // eslint-disable-next-line no-control-regex
+  const nametag = String(linea).replace(/\u001b\[[0-9;]*m/g, '').match(RE_INTRO)?.[1];
+  if (!nametag || !(await esOp(nametag))) return;
+  for (const guild of client.guilds.cache.values()) {
+    const evs = await guild.scheduledEvents.fetch().catch(() => null);
+    const ev = evs && eventoParaIntro(evs);
+    if (!ev) {
+      await avisarJugador(nametag, '[Tmb] No hay ningún evento de Discord programado ahora: el registro de asistencia no se ha activado.', 'red');
+      continue;
+    }
+    if (asistenciaActiva(ev.id)) continue; // ya estaba en marcha
+    activarAsistencia(ev.id, nametag);
+    console.log(`▶️ Asistencia de «${ev.name}» activada por ${nametag} (/intro)`);
+    await avisarJugador(nametag, `[Tmb] Registro de asistencia activado para «${ev.name}».`, 'green');
+  }
+  await revisar(client);
+}
+
 export function registrarAsistencia(client) {
+  escucharConsola((linea) => alLeerConsola(client, linea));
   client.once(Events.ClientReady, () => {
     revisar(client);
     setInterval(() => revisar(client), INTERVALO_MS);
   });
 }
 
-export const _test = { revisar, enCurso, leerLineas, nametagDeLinea };
+export const _test = { revisar, enCurso, leerLineas, nametagDeLinea, RE_INTRO };

@@ -23,6 +23,7 @@ datos.ipsProgramadas ??= {}; // id del canal -> { ip, cuando, usuarios: [ids], n
 // Para que a los que se acepten más tarde también les llegue todo:
 datos.mensajesEvento ??= {}; // id del evento -> [{ id, texto, conCodigo, archivos: [{ ruta, nombre }], enviadoA: [ids] }]
 datos.canalesIp ??= {}; // id del evento -> { canalId, ip, cuando, publicada }
+datos.asistenciaActiva ??= {}; // id del evento -> { desde, por }  (registro de asistencia encendido con /intro)
 datos.ranking ??= { puntos: {}, mensajeId: null }; // puntos: userId -> { puntos, desde }  (/puntos y top 10)
 // Los aceptados de antes de existir los dueños pasan a ser dueños de su nametag
 for (const [clave, j] of Object.entries(datos.jugadores)) datos.duenos[clave] ??= { nametag: j.nametag, userId: j.userId, desde: Date.now() };
@@ -244,3 +245,21 @@ export function guardarMensajeRanking(id) {
   datos.ranking.mensajeId = id;
   guardar(false);
 }
+
+// ─── Registro de asistencia (se enciende cuando un op pone /intro) ───────────
+export const asistenciaActiva = (eventoId) => Boolean(datos.asistenciaActiva[eventoId]);
+export const eventosConAsistencia = () => Object.keys(datos.asistenciaActiva);
+
+export function activarAsistencia(eventoId, por) {
+  if (datos.asistenciaActiva[eventoId]) return false;
+  datos.asistenciaActiva[eventoId] = { desde: Date.now(), por };
+  guardar(false);
+  return true;
+}
+
+export function terminarAsistencia(eventoId) {
+  if (!datos.asistenciaActiva[eventoId]) return;
+  delete datos.asistenciaActiva[eventoId];
+  guardar(false);
+}
+export const infoAsistencia = (eventoId) => datos.asistenciaActiva[eventoId] ?? null;

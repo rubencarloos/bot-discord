@@ -18,6 +18,11 @@ const COLOR = { pendiente: 0xfee75c, ok: 0x57f287, ban: 0xed4245, rechazo: 0xe67
 let servidor = null;
 let discord = null;
 
+// Otros módulos pueden leer la consola del servidor (por ejemplo, la asistencia detecta /intro)
+const lectoresConsola = new Set();
+export const escucharConsola = (fn) => lectoresConsola.add(fn);
+export const comandoServidor = (linea) => (servidor ? cmd(linea) : Promise.resolve(false));
+
 async function cmd(linea) {
   try {
     await servidor.executeCommand(linea);
@@ -177,7 +182,10 @@ export function registrarVerificacionMc(client) {
     discord = client;
     if (!exarotonConfigurado()) return console.warn('⚠️ exaroton sin configurar: verificación en Minecraft desactivada');
     servidor = new Exaroton(process.env.EXAROTON_TOKEN).server(process.env.EXAROTON_SERVER_ID);
-    servidor.on('console:line', (d) => procesarLinea(d.line).catch((e) => console.error('Verificación MC:', e)));
+    servidor.on('console:line', (d) => {
+      procesarLinea(d.line).catch((e) => console.error('Verificación MC:', e));
+      for (const fn of lectoresConsola) Promise.resolve().then(() => fn(d.line)).catch((e) => console.error('Consola MC:', e));
+    });
     servidor.subscribe('console');
     alCambiarCodigos.add(programarSincronizacion);
     programarSincronizacion();

@@ -16,6 +16,12 @@ export default {
     .addStringOption((o) => o.setName('premio').setDescription('¿Tiene premio?').setRequired(true)
       .addChoices({ name: '🏆 Con premio', value: 'si' }, { name: '❌ Sin premio', value: 'no' }))
     .addStringOption((o) => o.setName('cantidad_premio').setDescription('Solo si hay premio. Ej: 5$-15$').setMaxLength(50))
+    // Puntos de la liga (opcionales). Sin 2º ni 3º, los puntos del 1º son solo para el ganador.
+    .addIntegerOption((o) => o.setName('puntos_participar').setDescription('Puntos por participar').setMinValue(1).setMaxValue(100000))
+    .addIntegerOption((o) => o.setName('puntos_1').setDescription('Puntos por quedar 1º (sin 2º ni 3º: solo el ganador)').setMinValue(1).setMaxValue(100000))
+    .addIntegerOption((o) => o.setName('puntos_2').setDescription('Puntos por quedar 2º').setMinValue(1).setMaxValue(100000))
+    .addIntegerOption((o) => o.setName('puntos_3').setDescription('Puntos por quedar 3º').setMinValue(1).setMaxValue(100000))
+    .addIntegerOption((o) => o.setName('puntos_main').setDescription('Puntos por ser main character del evento').setMinValue(1).setMaxValue(100000))
     .addAttachmentOption((o) => o.setName('portada').setDescription('Imagen de portada (opcional)')),
   execute: (interaction) => crearEvento(interaction),
   autocomplete: (interaction) => autocompletar(interaction),

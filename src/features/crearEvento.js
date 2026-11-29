@@ -70,6 +70,21 @@ function minutosDuracion(texto) {
   return total >= 15 ? total : 120;
 }
 
+// ─── Puntos de la liga ───────────────────────────────────────────────────────
+const pts = (n) => `${n.toLocaleString('es-ES')} pt${n === 1 ? '' : 's'}`;
+
+// Líneas de puntos del evento. Si no hay puntos para 2º ni 3º, los del 1º son «solo para el ganador».
+export function lineasPuntos(p = {}) {
+  const podio = Boolean(p.segundo || p.tercero);
+  const l = [];
+  if (p.participar) l.push(`🎮 Por participar: **${pts(p.participar)}**`);
+  if (p.primero) l.push(podio ? `🥇 1º puesto: **${pts(p.primero)}**` : `🏆 Ganador: **${pts(p.primero)}**`);
+  if (p.segundo) l.push(`🥈 2º puesto: **${pts(p.segundo)}**`);
+  if (p.tercero) l.push(`🥉 3º puesto: **${pts(p.tercero)}**`);
+  if (p.main) l.push(`⭐ Main character: **${pts(p.main)}**`);
+  return l;
+}
+
 // ─── Mensaje del anuncio (igual que la plantilla) ───────────────────────────
 export function textoAnuncio(d) {
   const premio = d.conPremio
@@ -88,6 +103,9 @@ export function textoAnuncio(d) {
     '> ',
     '> **🏆PREMIO🏆**',
     premio,
+    ...(lineasPuntos(d.puntos).length
+      ? ['> ', '> **🎯PUNTOS DE LA LIGA🎯**', ...lineasPuntos(d.puntos).map((l) => `> - ${l}`)]
+      : []),
   ].join('\n');
 }
 
@@ -112,6 +130,16 @@ export async function crearEvento(i) {
   const cantidad = o.getString('cantidad_premio')?.trim();
   if (conPremio && !cantidad) errores.push('🏆 Has elegido **Con premio**: rellena también `cantidad_premio` (por ejemplo `5$-15$`).');
 
+  const puntos = {
+    participar: o.getInteger('puntos_participar'),
+    primero: o.getInteger('puntos_1'),
+    segundo: o.getInteger('puntos_2'),
+    tercero: o.getInteger('puntos_3'),
+    main: o.getInteger('puntos_main'),
+  };
+  if ((puntos.segundo || puntos.tercero) && !puntos.primero) errores.push('🎯 Si das puntos al **2º** o al **3º**, pon también `puntos_1`.');
+  if (puntos.tercero && !puntos.segundo) errores.push('🎯 Si das puntos al **3º**, pon también `puntos_2`.');
+
   let inicio;
   if (fecha && hora) {
     inicio = madridAUtc(fecha.y, fecha.m, fecha.d, hora.h, hora.min);
@@ -130,7 +158,7 @@ export async function crearEvento(i) {
   const datos = {
     nombre: o.getString('nombre', true).trim(),
     descripcion: o.getString('descripcion', true).trim(),
-    min, max, duracion, conPremio, cantidad,
+    min, max, duracion, conPremio, cantidad, puntos,
     inicio, fin: inicio + minutosDuracion(duracion) * 60_000,
     fechaTexto: textoFecha(fecha.y, fecha.m, fecha.d),
     horaTexto: `${dosCifras(hora.h)}:${dosCifras(hora.min)}`,
@@ -179,6 +207,7 @@ async function publicar(i, id) {
       '',
       `👥 ${d.min}-${d.max} jugadores · ⏱️ ${d.duracion}`,
       d.conPremio ? `🏆 Premio: ${d.cantidad}` : '🏆 Sin premio',
+      ...(lineasPuntos(d.puntos).length ? [`🎯 Puntos de la liga: ${lineasPuntos(d.puntos).map((l) => l.replaceAll('**', '')).join(' · ')}`] : []),
       '📝 Inscripción obligatoria mediante el formulario del servidor.',
     ].join('\n').slice(0, 1000);
 

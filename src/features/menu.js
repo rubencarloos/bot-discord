@@ -1,8 +1,9 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, Events, MessageFlags,
 } from 'discord.js';
-import { canales, tiposCaso } from '../config.js';
-import { eventos, normas, servidor } from '../textos.js';
+import { canales, ranking, tiposCaso } from '../config.js';
+import { clasificacion } from '../datos.js';
+import { eventos, liga, normas, servidor } from '../textos.js';
 import { asegurarMensaje, crearModal, leerRespuestas } from '../util.js';
 import { buscarCasoAbierto, crearCaso } from './casos.js';
 
@@ -33,6 +34,7 @@ const MENUS = {
       { label: 'Reglas Comunidad', accion: 'ver:reglas', emoji: '📜', desc: 'La normativa oficial. Incumplirla puede suponer una sanción o expulsión.' },
       { label: 'Servidor', accion: 'ver:servidor', emoji: '🎬', desc: 'Qué es Tmb Studio y para qué sirve cada canal del servidor.' },
       { label: 'Eventos', accion: 'ver:eventos', emoji: '🎮', desc: 'Cómo se organizan los eventos, cómo se selecciona a los participantes y los premios.' },
+      { label: 'Puntos', accion: 'puntos', emoji: '🏆', desc: 'La Liga Tmb: cómo se consiguen puntos, el top 10 y tu puntuación personal.' },
     ],
   },
   soporte: {
@@ -121,6 +123,44 @@ function vistaPagina(guild, clave) {
   return { content: '', embeds: [embed], components: [filaNavegacion('nav:info')] };
 }
 
+// 🏆 Puntos: explicación de la liga + puntuación personal de quien lo abre
+const COLOR_LIGA = 0xf1c40f;
+const fmtPts = (n) => `${n.toLocaleString('es-ES')} pt${n === 1 ? '' : 's'}`;
+
+export function vistaPuntos(guild, user) {
+  const lista = clasificacion();
+  const puesto = lista.findIndex((j) => j.userId === user.id) + 1;
+  const mios = puesto ? lista[puesto - 1].puntos : 0;
+  const decimo = lista[9]?.puntos;
+  const medalla = { 1: '🥇', 2: '🥈', 3: '🥉' }[puesto] ?? '🎖️';
+
+  let personal;
+  if (!puesto) {
+    personal = '> Todavía no tienes puntos.\n> ¡Apúntate al próximo evento y empieza a escalar! 🚀';
+  } else {
+    const estado = puesto <= 10
+      ? `🏆 Estás en el **Top 10**${puesto === 1 ? ' · **¡Eres el número 1!** 👑' : ''}`
+      : `📈 Te faltan **${fmtPts(decimo - mios + 1)}** para entrar en el Top 10`;
+    personal = `> ${medalla} **${fmtPts(mios)}** · Puesto **#${puesto}** de ${lista.length}\n> ${estado}`;
+  }
+
+  const embed = embedBase(guild, ['Inicio', 'Información', 'Puntos'], COLOR_LIGA)
+    .setTitle(liga.titulo)
+    .setDescription(`${liga.intro}\n\n🏅 **Clasificación oficial:** <#${ranking.canalId}>`)
+    .addFields(
+      { name: `📊 Tu puntuación · ${user.displayName ?? user.username}`, value: personal },
+      { name: '🎯 Cómo se consiguen puntos', value: liga.como },
+      { name: '📣 En cada evento', value: `> ${liga.nota}` },
+      { name: '⚖️ Juego limpio', value: `> ${liga.limpio}` },
+    )
+    .setThumbnail(user.displayAvatarURL({ size: 256 }));
+  const fila = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setLabel('Ver el Top 10').setEmoji('🏆').setStyle(ButtonStyle.Link)
+      .setURL(`https://discord.com/channels/${guild.id}/${ranking.canalId}`),
+  );
+  return { content: '', embeds: [embed], components: [fila, filaNavegacion('nav:info')] };
+}
+
 function vistaConfirmar(guild, clave) {
   const def = tiposCaso[clave];
   const color = { reporte: COLOR.reportar, ayuda: COLOR.ayuda, postu: COLOR.postu }[def.tipo];
@@ -152,7 +192,7 @@ function mensajePublico(guild) {
     .setTitle('🧭 Centro de Información y Soporte')
     .setDescription('¿Tienes dudas, quieres conocer las normas o necesitas hablar con el equipo? Pulsa uno de los botones de abajo.\n\nEl menú que se abre **solo lo ves tú** y se cierra solo si no lo usas.')
     .addFields(
-      { name: '📖  Información', value: '> 📜 Reglas de la comunidad\n> 🎬 Cómo funciona el servidor\n> 🎮 Cómo son los eventos', inline: true },
+      { name: '📖  Información', value: '> 📜 Reglas de la comunidad\n> 🎬 Cómo funciona el servidor\n> 🎮 Cómo son los eventos\n> 🏆 Liga Tmb y tus puntos', inline: true },
       { name: '🎫  Soporte', value: '> 🚨 Reportar\n> 🆘 Pedir ayuda\n> 📝 Postulación al estudio', inline: true },
     )
     .setColor(COLOR.info)
@@ -213,6 +253,7 @@ export function registrar(client) {
         }
         if (accion === 'nav' && MENUS[clave]) return await mostrar(i, vistaMenu(i.guild, clave));
         if (accion === 'ver' && PAGINAS[clave]) return await mostrar(i, vistaPagina(i.guild, clave));
+        if (accion === 'puntos') return await mostrar(i, vistaPuntos(i.guild, i.member ?? i.user));
         if (accion === 'conf' && tiposCaso[clave]) return await mostrar(i, vistaConfirmar(i.guild, clave));
         if (accion === 'abrir' && tiposCaso[clave]) {
           const abierto = buscarCasoAbierto(i.guild, i.user.id, clave);

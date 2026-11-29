@@ -65,3 +65,16 @@ export const pasoMensajesPrivados = {
   prueba: '👋 ¡Hola! Esto es un **mensaje de prueba** de Tmb Studio. Si lo estás leyendo, tus mensajes privados están abiertos y te llegará el aviso si eres aceptado. Ya puedes volver al formulario.',
   error: '❌ **No he podido enviarte el mensaje de prueba.** Tus mensajes privados están cerrados.\n\nPara abrirlos:\n1️⃣ Clic derecho (o mantén pulsado) sobre el **icono del servidor**\n2️⃣ **Ajustes de privacidad**\n3️⃣ Activa **Mensajes directos**\n\nDespués vuelve a pulsar el botón.',
 };
+
+// Menú de información → 🏆 Puntos (la liga). El top 10 está en el canal de config.js → ranking.canalId
+export const liga = {
+  titulo: '🏆 Liga Tmb Studio',
+  intro: 'La **Liga Tmb** es la competición oficial de la comunidad. Cada evento en el que participas suma puntos a tu clasificación, y los **10 mejores jugadores** aparecen en el ranking oficial del servidor.',
+  como: [
+    '🎮 **Participar** en los eventos de Tmb Studio.',
+    '🏆 **Ganar** el evento o quedar en el **podio** (🥇 🥈 🥉).',
+    '⭐ Ser el **main character** del evento.',
+  ].join('\n'),
+  nota: 'Cada evento indica en su anuncio, en el apartado **🎯 Puntos de la liga**, cuántos puntos reparte. Si no aparece, ese evento no da puntos.',
+  limpio: 'Los puntos los asigna el equipo de Tmb Studio al terminar cada evento. Incumplir la normativa puede suponer la **retirada de puntos**, y la clasificación puede reiniciarse al empezar una nueva temporada.',
+};
