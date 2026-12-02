@@ -9,7 +9,7 @@ import {
 import { Client as Exaroton } from 'exaroton';
 import { verificacionMc as cfg } from '../config.js';
 import { alCambiarCodigos, codigosParaPlugin, jugador, marcarVerificado } from '../datos.js';
-import { exarotonConfigurado } from '../exaroton.js';
+import { exarotonConfigurado, idServidorExaroton, tokenExaroton } from '../exaroton.js';
 import { nivelDe, ts } from '../util.js';
 
 const RE_TMBV = /\[TMBV\] (PENDIENTE|VERIFICADO|BAN|RECHAZADO|RESET|ESTADO) (\w{1,16})(?: (\S+))?(?: (.+))?$/;
@@ -181,7 +181,7 @@ export function registrarVerificacionMc(client) {
   client.once(Events.ClientReady, () => {
     discord = client;
     if (!exarotonConfigurado()) return console.warn('⚠️ exaroton sin configurar: verificación en Minecraft desactivada');
-    servidor = new Exaroton(process.env.EXAROTON_TOKEN).server(process.env.EXAROTON_SERVER_ID);
+    servidor = new Exaroton(tokenExaroton()).server(idServidorExaroton());
     servidor.on('console:line', (d) => {
       procesarLinea(d.line).catch((e) => console.error('Verificación MC:', e));
       for (const fn of lectoresConsola) Promise.resolve().then(() => fn(d.line)).catch((e) => console.error('Consola MC:', e));

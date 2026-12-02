@@ -6,14 +6,25 @@ import { Client as Exaroton } from 'exaroton';
 
 const API = 'https://api.exaroton.com/v1';
 
-export const exarotonConfigurado = () => Boolean(process.env.EXAROTON_TOKEN && process.env.EXAROTON_SERVER_ID);
+// Las variables se limpian por si llevan espacios, comillas o la URL entera del panel
+// (https://exaroton.com/servers/ABC123/ -> ABC123)
+export const tokenExaroton = () => String(process.env.EXAROTON_TOKEN ?? '').trim().replace(/^["']|["']$/g, '').replace(/^Bearer\s+/i, '');
+export function idServidorExaroton() {
+  const v = String(process.env.EXAROTON_SERVER_ID ?? '').trim().replace(/^["']|["']$/g, '');
+  return v.match(/servers\/([A-Za-z0-9]+)/)?.[1] ?? v.replace(/[^A-Za-z0-9]/g, '');
+}
+export const exarotonConfigurado = () => Boolean(tokenExaroton() && idServidorExaroton());
 
 async function llamar(metodo, ruta, cuerpo) {
   if (!exarotonConfigurado()) throw new Error('Falta configurar EXAROTON_TOKEN o EXAROTON_SERVER_ID en Railway');
-  const res = await fetch(`${API}/servers/${process.env.EXAROTON_SERVER_ID}${ruta}`, {
+  return pedir(`/servers/${idServidorExaroton()}${ruta}`, metodo, cuerpo);
+}
+
+async function pedir(ruta, metodo = 'GET', cuerpo = null) {
+  const res = await fetch(`${API}${ruta}`, {
     method: metodo,
     headers: {
-      Authorization: `Bearer ${process.env.EXAROTON_TOKEN}`,
+      Authorization: `Bearer ${tokenExaroton()}`,
       ...(cuerpo ? { 'Content-Type': 'application/json' } : {}),
     },
     body: cuerpo ? JSON.stringify(cuerpo) : undefined,
@@ -37,7 +48,7 @@ let cola = Promise.resolve(); // los cambios se hacen de uno en uno para no pisa
 
 function servidor() {
   if (!exarotonConfigurado()) throw new Error('Falta configurar EXAROTON_TOKEN o EXAROTON_SERVER_ID en Railway');
-  servidorExaroton ??= new Exaroton(process.env.EXAROTON_TOKEN).server(process.env.EXAROTON_SERVER_ID);
+  servidorExaroton ??= new Exaroton(tokenExaroton()).server(idServidorExaroton());
   return servidorExaroton;
 }
 
@@ -88,5 +99,46 @@ export const quitarWhitelist = (nametags) => cambiarWhitelist((lista) => {
 });
 
 export const verWhitelist = async () => (await leerWhitelist()).map((x) => x.name).filter(Boolean);
+
+// ─── Diagnóstico (/exaroton) ─────────────────────────────────────────────────
+// Comprueba paso a paso la conexión y devuelve [{ paso, ok, texto }]
+export async function diagnosticar() {
+  const pasos = [];
+  const anotar = (paso, ok, texto) => pasos.push({ paso, ok, texto });
+  const tokenCrudo = String(process.env.EXAROTON_TOKEN ?? '');
+  const idCrudo = String(process.env.EXAROTON_SERVER_ID ?? '');
+  const id = idServidorExaroton();
+
+  if (!tokenCrudo) anotar('🔑 EXAROTON_TOKEN', false, 'No está puesta en Railway.');
+  else anotar('🔑 EXAROTON_TOKEN', true, `Puesta (${tokenExaroton().length} caracteres)${tokenCrudo !== tokenExaroton() ? ' · tenía espacios, comillas o «Bearer»: los quito yo' : ''}.`);
+  if (!idCrudo) anotar('🆔 EXAROTON_SERVER_ID', false, 'No está puesta en Railway.');
+  else anotar('🆔 EXAROTON_SERVER_ID', true, `\`${id}\`${idCrudo !== id ? ` · la tenías como \`${idCrudo.slice(0, 60)}\`: uso solo el ID` : ''}`);
+  if (!tokenCrudo || !idCrudo) return pasos;
+
+  const cuenta = await pedir('/account/').catch((e) => e);
+  if (cuenta instanceof Error) {
+    anotar('👤 Cuenta de exaroton', false, `exaroton no acepta la clave: \`${cuenta.message}\`. Crea una nueva en exaroton → Account → API y cámbiala en Railway.`);
+    return pasos;
+  }
+  anotar('👤 Cuenta de exaroton', true, `La clave es válida (cuenta **${cuenta.name ?? '?'}**).`);
+
+  const servidores = await pedir('/servers/').catch((e) => e);
+  if (servidores instanceof Error) anotar('🗂️ Servidores de la cuenta', false, `\`${servidores.message}\``);
+  else {
+    const lista = servidores.map((x) => `\`${x.id}\` · ${x.name}${x.id === id ? ' ◀️ el configurado' : ''}`).join('\n') || '(ninguno)';
+    const esta = servidores.some((x) => x.id === id);
+    anotar('🗂️ Servidores de esta clave', esta, esta ? lista : `**El ID configurado no está entre los servidores de esta cuenta.** Pon en Railway uno de estos:\n${lista}`);
+    if (!esta) return pasos;
+  }
+
+  const info = await infoServidor().catch((e) => e);
+  if (info instanceof Error) anotar('🖥️ Servidor', false, `\`${info.message}\``);
+  else anotar('🖥️ Servidor', true, `**${info.name}** · ${({ 0: '🔴 apagado', 1: '🟢 encendido', 2: '🟡 arrancando', 3: '🟡 apagándose', 4: '🟡 reiniciando', 5: '🟡 preparando', 6: '🟡 cargando', 7: '🔴 se ha caído' })[info.status] ?? `estado ${info.status}`}`);
+
+  const wl = await verWhitelist().catch((e) => e);
+  if (wl instanceof Error) anotar('📃 whitelist.json', false, `No puedo leerla: \`${wl.message}\``);
+  else anotar('📃 whitelist.json', true, `Se lee bien (${wl.length} jugador(es)).`);
+  return pasos;
+}
 
 export const _test = { usarServidor: (s) => { servidorExaroton = s; } };
