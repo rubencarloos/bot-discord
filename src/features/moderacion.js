@@ -73,6 +73,7 @@ const ESQUEMA_DECISION = {
 // ─── Qué se modera ───────────────────────────────────────────────────────────
 function ignorado(canal) {
   const ids = [canal.id, canal.parentId, canal.parent?.parentId].filter(Boolean);
+  if (cfg.soloCanales?.length && !ids.some((id) => cfg.soloCanales.includes(id))) return true;
   return ids.some((id) => cfg.canalesIgnorados.includes(id) || cfg.categoriasIgnoradas.includes(id));
 }
 
@@ -304,7 +305,7 @@ function apuntar(m, resultado) {
 async function motivoSinModerar(m) {
   if (!m.guild) return 'mensaje privado';
   if (m.webhookId || m.system) return 'mensaje de sistema o webhook';
-  if (ignorado(m.channel)) return '⏭️ canal o categoría que no se modera';
+  if (ignorado(m.channel)) return cfg.soloCanales?.length ? '⏭️ fuera del foro de la comunidad (solo se modera allí)' : '⏭️ canal o categoría que no se modera';
   const member = m.member ?? await m.guild.members.fetch(m.author.id).catch(() => null);
   if (!member) return '⏭️ no encuentro al miembro';
   const nivel = nivelDe(member);
@@ -422,7 +423,7 @@ async function probar(i) {
         : nivel >= cfg.nivelExento ? `🔴 **No se le modera**: tiene nivel de autoridad ${nivel === 99 ? 'de dueño' : nivel} (se salta desde el nivel ${cfg.nivelExento}).`
           : '🟢 Se le modera (no tiene nivel de autoridad).');
   }
-  if (ignorado(i.channel)) paso('📍 Este canal', '🔴 Está en la lista de canales o categorías que no se moderan.');
+  if (ignorado(i.channel)) paso('📍 Este canal', cfg.soloCanales?.length ? `🔴 Aquí no se modera: solo se moderan <#${cfg.soloCanales.join('>, <#')}> y sus publicaciones.` : '🔴 Está en la lista de canales o categorías que no se moderan.');
 
   const palabra = palabraProhibida(texto);
   paso('1️⃣ Filtro gratis', palabra ? `🚫 Palabra prohibida «${palabra}»: se borraría sin preguntar a la IA.` : `Nada (${cfg.palabrasProhibidas.length} palabra(s) en la lista).`);

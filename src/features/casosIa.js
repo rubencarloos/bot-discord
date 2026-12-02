@@ -43,7 +43,10 @@ LIGA TMB (puntos):
 ${quitarMd(liga.intro)}
 ${quitarMd(liga.como)}
 ${quitarMd(liga.nota)}
-${quitarMd(liga.limpio)}
+Invitar: ${quitarMd(liga.invitar)}
+Actividad: ${quitarMd(liga.actividad)}
+${quitarMd(liga.reglas)}
+Cada uno puede ver sus puntos con /puntos ver o en el menú de información → Puntos.
 
 Otros datos:
 - Al ser aceptado en un evento, el bot envía por mensaje privado un código de verificación. En el servidor de Minecraft hay que escribir /verificacion CODIGO al entrar; si no se pone a tiempo o se pone mal, la IP queda bloqueada.

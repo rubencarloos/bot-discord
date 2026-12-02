@@ -337,3 +337,61 @@ export function renombrarEvento(eventoId, nombre) {
   if (n) guardar(false);
   return n;
 }
+
+// ─── Invitaciones (puntos por traer gente) ───────────────────────────────────
+// invitadoId -> { por, codigo, cuando, cuentaCreada, verificado, puntosVerificado, evento, seFue }
+// Nunca se sobrescribe: si alguien sale y vuelve a entrar, cuenta la primera invitación (no se puede farmear)
+datos.invitaciones ??= {};
+export const invitacionDe = (invitadoId) => datos.invitaciones[invitadoId] ?? null;
+export const invitadosPor = (userId) => Object.entries(datos.invitaciones)
+  .filter(([, x]) => x.por === userId).map(([invitadoId, x]) => ({ invitadoId, ...x }));
+
+export function guardarInvitacion(invitadoId, info) {
+  if (datos.invitaciones[invitadoId]) return false;
+  datos.invitaciones[invitadoId] = { cuando: Date.now(), verificado: null, puntosVerificado: 0, evento: null, seFue: null, ...info };
+  guardar(false);
+  return true;
+}
+
+export function actualizarInvitacion(invitadoId, cambios) {
+  if (!datos.invitaciones[invitadoId]) return null;
+  Object.assign(datos.invitaciones[invitadoId], cambios);
+  guardar(false);
+  return datos.invitaciones[invitadoId];
+}
+
+// ─── Actividad en el foro de la comunidad ────────────────────────────────────
+// userId -> { pendientes: [{ id, t, hilo, texto, antes }], dia, premiosHoy, total }
+datos.actividad ??= {};
+const hoyMadrid = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }); // AAAA-MM-DD
+
+export function actividadDe(userId) {
+  const a = datos.actividad[userId] ??= { pendientes: [], dia: hoyMadrid(), premiosHoy: 0, total: 0 };
+  if (a.dia !== hoyMadrid()) { a.dia = hoyMadrid(); a.premiosHoy = 0; }
+  return a;
+}
+
+export function anadirMensajeActividad(userId, mensaje) {
+  const a = actividadDe(userId);
+  a.pendientes.push(mensaje);
+  guardar(false);
+  return a.pendientes.length;
+}
+
+export function quitarMensajeActividad(mensajeId) {
+  for (const a of Object.values(datos.actividad)) {
+    const antes = a.pendientes.length;
+    a.pendientes = a.pendientes.filter((m) => m.id !== mensajeId);
+    if (a.pendientes.length !== antes) { guardar(false); return true; }
+  }
+  return false;
+}
+
+// Vacía los mensajes ya valorados y, si se premió, lo apunta en el día
+export function cerrarTandaActividad(userId, premiado) {
+  const a = actividadDe(userId);
+  a.pendientes = [];
+  if (premiado) { a.premiosHoy++; a.total++; }
+  guardar(false);
+  return a;
+}

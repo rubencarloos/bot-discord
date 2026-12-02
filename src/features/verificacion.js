@@ -4,6 +4,7 @@ import {
 import { verificacion as cfg } from '../config.js';
 import { normas } from '../textos.js';
 import { asegurarMensaje, crearModal, duracion, leerRespuestas, ts } from '../util.js';
+import { alVerificarse } from './invitaciones.js';
 
 const NORMAS_ID = 'verificacion:normas';
 const ABRIR_ID = 'verificacion:abrir'; // + ':<hora en que aceptó las normas>'
@@ -107,6 +108,7 @@ export function registrar(client) {
           .catch((e) => console.error('No pude registrar en el foro:', e));
 
         await interaction.editReply('🎉 ¡Formulario completado! Ya tienes acceso al servidor.');
+        alVerificarse(member).catch((e) => console.error('Puntos por invitación:', e.message));
       }
     } catch (err) {
       console.error('Verificación:', err);

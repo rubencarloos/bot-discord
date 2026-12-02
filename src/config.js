@@ -122,6 +122,8 @@ export const moderacion = {
   nivelRevisar: 2, // botón «Revertir», /moderacion historial
   nivelExpulsar: 3, // botón «Expulsar», /moderacion perdonar
   nivelConfigurar: 5, // /moderacion activar | desactivar
+  // Si hay alguno, SOLO se moderan estos canales o foros (y sus publicaciones). Vacío = todo el servidor.
+  soloCanales: ['1558371250986950666'], // foro de la comunidad
   canalesIgnorados: [], // IDs de canales que no se moderan
   categoriasIgnoradas: ['1573624085005738085'], // categoría de los casos (allí citan lo que dijo otro)
   mensajesContexto: 6, // mensajes anteriores del canal que lee la IA para entender la conversación
@@ -147,4 +149,27 @@ export const asistenteCasos = {
   // En reportes con enlaces a mensajes de este servidor, el bot lee el mensaje real y, si incumple las normas,
   // puede sancionar a su autor. Las capturas de pantalla nunca sancionan solas (se pueden falsificar): pasan al staff.
   sancionarConEnlaces: true,
+};
+
+// ─── Formas extra de ganar puntos en la liga ─────────────────────────────────
+export const ligaPuntos = {
+  anunciosId: '1558370951756914792', // canal donde el bot dice «El usuario X ha recibido N pts por...»
+  nivelVer: 2, // /invitaciones (ver quién invitó a quién)
+  invitar: {
+    puntos: 5, // cuando el invitado se verifica
+    puntosEvento: 30, // cuando el invitado aparece en el registro de jugadores de un evento (una sola vez)
+    diasCuentaMinimo: 7, // cuentas de Discord más nuevas no dan los 5 pts (multicuentas). Sí los 30, porque el staff acepta la inscripción
+    diasPermanencia: 7, // si el invitado se va antes de estos días desde que se verificó, se quitan los 5 pts
+    maxPorDia: 10, // invitaciones con puntos por persona y día; las demás se avisan al staff
+  },
+  actividad: {
+    canalId: '1558371250986950666', // foro de la comunidad: solo cuentan los mensajes de aquí
+    puntos: 2, // lo que se gana cada vez
+    mensajes: 30, // mensajes válidos que hacen falta para que la IA valore la conversación
+    maxPremiosDia: 2, // veces al día como mucho (2 × 2 = 4 pts al día como máximo)
+    segundosEntreMensajes: 20, // mensajes más seguidos que esto no cuentan (evita farmear)
+    minLetras: 12, // mensajes más cortos no cuentan («jaja», «xd», «ok»...)
+    minPalabras: 3,
+    minutosConversacion: 15, // solo cuenta si otra persona ha escrito en esa publicación en estos minutos (conversación, no monólogo)
+  },
 };

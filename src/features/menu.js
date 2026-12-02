@@ -1,8 +1,8 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, Events, MessageFlags,
 } from 'discord.js';
-import { canales, ranking, tiposCaso } from '../config.js';
-import { clasificacion } from '../datos.js';
+import { canales, ligaPuntos, ranking, tiposCaso } from '../config.js';
+import { actividadDe, clasificacion, invitadosPor } from '../datos.js';
 import { eventos, liga, normas, servidor } from '../textos.js';
 import { asegurarMensaje, crearModal, leerRespuestas } from '../util.js';
 import { buscarCasoAbierto, crearCaso } from './casos.js';
@@ -143,6 +143,11 @@ export function vistaPuntos(guild, user) {
       : `📈 Te faltan **${fmtPts(decimo - mios + 1)}** para entrar en el Top 10`;
     personal = `> ${medalla} **${fmtPts(mios)}** · Puesto **#${puesto}** de ${lista.length}\n> ${estado}`;
   }
+  const invitados = invitadosPor(user.id);
+  const act = actividadDe(user.id);
+  const a = ligaPuntos.actividad;
+  personal += `\n> 📨 Invitados: **${invitados.filter((x) => x.verificado).length}** verificados · **${invitados.filter((x) => x.evento).length}** han jugado`
+    + `\n> 💬 Actividad hoy: **${act.premiosHoy}/${a.maxPremiosDia}** premios${act.premiosHoy >= a.maxPremiosDia ? ' (vuelve mañana)' : ` · llevas **${act.pendientes.length}/${a.mensajes}** mensajes`}`;
 
   const embed = embedBase(guild, ['Inicio', 'Información', 'Puntos'], COLOR_LIGA)
     .setTitle(liga.titulo)
@@ -151,7 +156,9 @@ export function vistaPuntos(guild, user) {
       { name: `📊 Tu puntuación · ${user.displayName ?? user.username}`, value: personal },
       { name: '🎯 Cómo se consiguen puntos', value: liga.como },
       { name: '📣 En cada evento', value: `> ${liga.nota}` },
-      { name: '⚖️ Juego limpio', value: `> ${liga.limpio}` },
+      { name: '📨 Invita y gana', value: liga.invitar },
+      { name: '💬 Actividad en la comunidad', value: liga.actividad },
+      { name: '🚫 Pérdida de puntos', value: liga.reglas },
     )
     .setThumbnail(user.displayAvatarURL({ size: 256 }));
   const fila = new ActionRowBuilder().addComponents(

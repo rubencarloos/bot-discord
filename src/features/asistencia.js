@@ -11,6 +11,7 @@ import {
 } from '../datos.js';
 import { exarotonConfigurado, infoServidor, verOps } from '../exaroton.js';
 import { ts } from '../util.js';
+import { alParticiparEvento } from './invitaciones.js';
 import { comandoServidor, escucharConsola } from './verificacionMc.js';
 import { leerAceptado, mensajesDelRegistro } from './whitelist.js';
 
@@ -193,6 +194,8 @@ async function revisar(client) {
           const icono = !ins ? '⚠️' : ins.eventos.has(ev.id) ? '✅' : '🟡';
           const discord = ins?.usuarioId ? `<@${ins.usuarioId}>` : '_Discord desconocido_';
           lineas.push(`\`${lineas.length + 1}.\` ${icono} \`${nametag}\` · ${discord} · ${ts(Date.now(), 't')}`);
+          // Si entró al Discord invitado por alguien, el que lo invitó gana puntos (solo la primera vez)
+          if (ins?.usuarioId) alParticiparEvento(guild, ins.usuarioId, ev).catch((e) => console.error('Puntos por invitación (evento):', e.message));
         }
         const payload = construir(ev, lineas, true, textoInicio(infoAsistencia(ev.id)) ?? inicioDeMensaje(existente));
         if (existente) await editarMensaje(existente, payload);

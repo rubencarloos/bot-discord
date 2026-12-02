@@ -1,4 +1,4 @@
-import { canales } from './config.js';
+import { canales, ligaPuntos } from './config.js';
 
 export const normas = {
   titulo: '📜 Normativa Oficial — Tmb Studio',
@@ -69,12 +69,37 @@ export const pasoMensajesPrivados = {
 // Menú de información → 🏆 Puntos (la liga). El top 10 está en el canal de config.js → ranking.canalId
 export const liga = {
   titulo: '🏆 Liga Tmb Studio',
-  intro: 'La **Liga Tmb** es la competición oficial de la comunidad. Cada evento en el que participas suma puntos a tu clasificación, y los **10 mejores jugadores** aparecen en el ranking oficial del servidor.',
+  intro: 'La **Liga Tmb** es la competición oficial de la comunidad. Los eventos, traer gente nueva y ser activo suman puntos a tu clasificación, y los **10 mejores jugadores** aparecen en el ranking oficial del servidor.',
   como: [
     '🎮 **Participar** en los eventos de Tmb Studio.',
     '🏆 **Ganar** el evento o quedar en el **podio** (🥇 🥈 🥉).',
     '⭐ Ser el **main character** del evento.',
+    `📨 **Invitar** a gente al servidor (+${ligaPuntos.invitar.puntos} y +${ligaPuntos.invitar.puntosEvento}).`,
+    `💬 **Ser activo** en <#${ligaPuntos.actividad.canalId}> (+${ligaPuntos.actividad.puntos}).`,
   ].join('\n'),
   nota: 'Cada evento indica en su anuncio, en el apartado **🎯 Puntos de la liga**, cuántos puntos reparte. Si no aparece, ese evento no da puntos.',
-  limpio: 'Los puntos los asigna el equipo de Tmb Studio al terminar cada evento. Incumplir la normativa puede suponer la **retirada de puntos**, y la clasificación puede reiniciarse al empezar una nueva temporada.',
+  invitar: [
+    'Comparte **tu propia invitación** del servidor (botón «Invitar personas»).',
+    `> ✅ Tu invitado entra y se verifica: **+${ligaPuntos.invitar.puntos} pts**`,
+    `> 🎮 Además juega un evento: **+${ligaPuntos.invitar.puntosEvento} pts**`,
+    'Te llegará un mensaje privado cada vez que ganes puntos así.',
+  ].join('\n'),
+  actividad: [
+    `Mantén **conversaciones de verdad** en <#${ligaPuntos.actividad.canalId}>: responde, opina, ayuda, habla de los eventos...`,
+    `> 💬 Cada **${ligaPuntos.actividad.mensajes} mensajes con sentido**: **+${ligaPuntos.actividad.puntos} pts**`,
+    `> 📅 Máximo **${ligaPuntos.actividad.puntos * ligaPuntos.actividad.maxPremiosDia} pts al día**`,
+    'Los mensajes cortos, repetidos, muy seguidos o sin nadie con quien hablar **no cuentan**.',
+  ].join('\n'),
+  reglas: [
+    'Los puntos se pueden **retirar** (o perder todos) si:',
+    '🐛 Abusas de **bugs** o fallos del bot, del servidor o de los eventos para sumar puntos.',
+    '👥 Invitas **multicuentas**, cuentas falsas o a gente que entra solo para sumarte puntos.',
+    '🔁 Haces **spam**, flood, mensajes sin sentido o conversaciones montadas para farmear actividad.',
+    '🎯 Haces **trampas** en un evento (hacks, x-ray, ayudas externas o pactar resultados).',
+    '💱 **Vendes, compras o regalas** puntos o cuentas.',
+    '⚖️ Te **sancionan** por incumplir la normativa.',
+    `🚪 Si tu invitado se va antes de **${ligaPuntos.invitar.diasPermanencia} días**, pierdes sus ${ligaPuntos.invitar.puntos} pts automáticamente.`,
+    '',
+    '*La decisión del staff es final. La clasificación puede reiniciarse al empezar una nueva temporada.*',
+  ].join('\n'),
 };

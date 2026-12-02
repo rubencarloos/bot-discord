@@ -14,6 +14,8 @@ import { registrarRanking } from './features/ranking.js';
 import { registrarModeracion } from './features/moderacion.js';
 import { registrarAsistenteCasos } from './features/casosIa.js';
 import { registrarModificarEvento } from './features/modificarEvento.js';
+import { registrarInvitaciones } from './features/invitaciones.js';
+import { registrarActividad } from './features/actividad.js';
 
 const { DISCORD_TOKEN, CLIENT_ID, GUILD_ID } = process.env;
 if (!DISCORD_TOKEN || !CLIENT_ID) {
@@ -40,7 +42,7 @@ console.log(`Registrados ${body.length} comandos ${GUILD_ID ? 'en el servidor' :
 
 const client = new Client({ intents: [
   GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildScheduledEvents,
-  GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent,
+  GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildInvites,
 ] });
 client.commands = commands;
 registrarVerificacion(client);
@@ -55,6 +57,8 @@ registrarRanking(client);
 registrarModeracion(client);
 registrarAsistenteCasos(client);
 registrarModificarEvento(client);
+registrarInvitaciones(client);
+registrarActividad(client);
 
 client.once(Events.ClientReady, (c) => console.log(`✅ Conectado como ${c.user.tag}`));
 
