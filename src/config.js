@@ -164,9 +164,9 @@ export const ligaPuntos = {
   },
   actividad: {
     canalId: '1558371250986950666', // foro de la comunidad: solo cuentan los mensajes de aquí
-    puntos: 2, // lo que se gana cada vez
+    puntos: 10, // lo que se gana cada vez
     mensajes: 30, // mensajes válidos que hacen falta para que la IA valore la conversación
-    maxPremiosDia: 2, // veces al día como mucho (2 × 2 = 4 pts al día como máximo)
+    maxPremiosDia: 2, // veces al día como mucho (2 × 10 = 20 pts al día como máximo)
     segundosEntreMensajes: 20, // mensajes más seguidos que esto no cuentan (evita farmear)
     minLetras: 12, // mensajes más cortos no cuentan («jaja», «xd», «ok»...)
     minPalabras: 3,
