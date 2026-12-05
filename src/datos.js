@@ -395,3 +395,24 @@ export function cerrarTandaActividad(userId, premiado) {
   guardar(false);
   return a;
 }
+
+// ─── TEMPORAL: seguimiento de enlaces (config.js → seguimientoEnlaces) ───────
+datos.seguimientoEnlaces ??= { mensajeId: null, miembros: {} }; // miembros: userId -> { nombre, cuando, codigo }
+export const seguidos = () => Object.entries(datos.seguimientoEnlaces.miembros)
+  .map(([userId, x]) => ({ userId, ...x })).sort((a, b) => a.cuando - b.cuando);
+export const estaSeguido = (userId) => Boolean(datos.seguimientoEnlaces.miembros[userId]);
+export function seguir(userId, info) {
+  datos.seguimientoEnlaces.miembros[userId] = { cuando: Date.now(), ...info };
+  guardar(false);
+}
+export function dejarDeSeguir(userId) {
+  const habia = datos.seguimientoEnlaces.miembros[userId] ?? null;
+  delete datos.seguimientoEnlaces.miembros[userId];
+  if (habia) guardar(false);
+  return habia;
+}
+export const mensajeSeguimiento = () => datos.seguimientoEnlaces.mensajeId;
+export function guardarMensajeSeguimiento(id) {
+  datos.seguimientoEnlaces.mensajeId = id;
+  guardar(false);
+}

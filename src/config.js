@@ -173,3 +173,12 @@ export const ligaPuntos = {
     minutosConversacion: 15, // solo cuenta si otra persona ha escrito en esa publicación en estos minutos (conversación, no monólogo)
   },
 };
+
+// ─── TEMPORAL: quién ha entrado con los enlaces de una persona ───────────────
+// Lista en un mensaje (siempre al final del canal) + un aviso cada vez que alguien entra o se va.
+// Para quitarlo: activado: false
+export const seguimientoEnlaces = {
+  activado: true,
+  origenId: '1377013002783686788', // quien creó los enlaces (también vale el ID del canal al que lleva el enlace)
+  canalId: '1578770439780565052', // donde sale la lista y los avisos
+};
