@@ -11,6 +11,7 @@ import { ts } from '../util.js';
 import { alUsarInvitacion } from './invitaciones.js';
 
 const MAX_DESCRIPCION = 3900;
+let antiguosRevisados = false; // los antiguos se buscan una vez por arranque
 let cola = Promise.resolve(); // todo de uno en uno para que la lista no se duplique
 const enCola = (f) => { cola = cola.then(f).catch((e) => console.error('Seguimiento de enlaces:', e.message)); return cola; };
 
@@ -72,12 +73,73 @@ function alSalir(member) {
   });
 }
 
+// ─── Los que entraron ANTES de que el bot vigilara las invitaciones ──────────
+// Discord guarda con qué invitación entró cada miembro (lo que se ve en Ajustes → Miembros) y lo da su búsqueda de
+// miembros (POST /guilds/{id}/members-search). No está documentada para bots: si falla, se avisa en el canal.
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function entradasAntiguas(guild) {
+  // Códigos de los enlaces del origen que siguen existiendo (por si Discord no da quién invitó)
+  const invs = await guild.invites.fetch({ cache: false }).catch(() => null);
+  const codigos = new Set([...(invs?.values() ?? [])]
+    .filter((x) => (x.inviterId ?? x.inviter?.id) === cfg.origenId || x.channelId === cfg.origenId).map((x) => x.code));
+  const encontrados = new Map();
+  const vistos = new Set();
+  let despues = null;
+  for (let pagina = 0; pagina < 200; pagina++) {
+    let r = null;
+    for (let intento = 0; intento < 4; intento++) {
+      r = await guild.client.rest.post(`/guilds/${guild.id}/members-search`, {
+        body: { limit: 250, sort: 2, ...(despues ? { after: despues } : {}) }, // 2 = los más antiguos primero
+      });
+      if (!r?.retry_after || Array.isArray(r?.members)) break; // Discord aún está preparando el índice: esperar
+      await esperar(Math.min(Number(r.retry_after) * 1000 || 5000, 30_000));
+    }
+    const lista = Array.isArray(r?.members) ? r.members : null;
+    if (!lista) throw new Error(`respuesta inesperada de Discord: ${JSON.stringify(r).slice(0, 150)}`);
+    let nuevos = 0;
+    for (const x of lista) {
+      const user = x.member?.user;
+      if (!user?.id || vistos.has(user.id)) continue;
+      vistos.add(user.id);
+      nuevos++;
+      if (user.bot) continue;
+      if (x.inviter_id === cfg.origenId || (x.source_invite_code && codigos.has(x.source_invite_code))) {
+        encontrados.set(user.id, {
+          nombre: x.member.nick ?? user.global_name ?? user.username,
+          codigo: x.source_invite_code ?? '?',
+          cuando: x.member.joined_at ? Date.parse(x.member.joined_at) : Date.now(),
+        });
+      }
+    }
+    const ultimo = lista.at(-1)?.member;
+    if (lista.length < 250 || !nuevos || !ultimo?.user?.id) break;
+    despues = { user_id: ultimo.user.id, guild_joined_at: Date.parse(ultimo.joined_at) };
+  }
+  return { encontrados, revisados: vistos.size };
+}
+
 // Al arrancar: suma los que ya constaban y quita los que se fueron mientras el bot estaba apagado
 function sincronizar(client) {
   return enCola(async () => {
-    const guild = (await canal(client)).guild;
+    const c = await canal(client);
+    const guild = c.guild;
     const miembros = await guild.members.fetch().catch(() => null);
     if (!miembros) return;
+    if (!antiguosRevisados) {
+      try {
+        const { encontrados, revisados } = await entradasAntiguas(guild);
+        const nuevos = [...encontrados].filter(([id]) => miembros.has(id) && !estaSeguido(id));
+        for (const [id, info] of nuevos) seguir(id, info);
+        antiguosRevisados = true;
+        console.log(`📋 Seguimiento: revisados ${revisados} miembros, ${encontrados.size} entraron con los enlaces (${nuevos.length} nuevos en la lista)`);
+        if (nuevos.length) await avisar(client, `🔎 He revisado a los **${revisados}** miembros del servidor: **${nuevos.length}** entraron con estos enlaces antes de que empezara a vigilarlos y los he añadido a la lista.`);
+      } catch (e) {
+        console.error('Seguimiento (entradas antiguas):', e.message);
+        await avisar(client, `⚠️ No he podido ver con qué enlace entraron los miembros antiguos (\`${String(e.message).slice(0, 200)}\`). Solo salen los que el bot ha visto entrar.`);
+        antiguosRevisados = true;
+      }
+    }
     for (const x of invitadosPor(cfg.origenId)) {
       const m = miembros.get(x.invitadoId);
       if (m && !estaSeguido(x.invitadoId)) seguir(x.invitadoId, { nombre: nombreDe(m.user), codigo: x.codigo, cuando: x.cuando });
