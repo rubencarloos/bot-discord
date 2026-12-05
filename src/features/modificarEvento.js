@@ -7,7 +7,7 @@ import {
 } from 'discord.js';
 import { canales, eventos as cfg } from '../config.js';
 import { canalIpDe, eventoPublicado, guardarEventoPublicado, renombrarEvento } from '../datos.js';
-import { nivelDe, ts } from '../util.js';
+import { esCanalIp, nivelDe, ts } from '../util.js';
 import {
   autocompletar as autocompletarFechaHora, datosGuardables, descripcionEvento, dosCifras, etiquetaDia, leerFecha, leerHora,
   lineasPuntos, madridAUtc, minutosDuracion, partesMadrid, textoAnuncio, textoFecha,
@@ -330,7 +330,8 @@ async function aplicar(i, p) {
     await paso('Canal de IP', r, async () => {
       const guardadoIp = canalIpDe(ev.id);
       let canal = guardadoIp ? await guild.channels.fetch(guardadoIp.canalId).catch(() => null) : null;
-      canal ??= (await guild.channels.fetch()).find((c) => c?.parentId === ipCfg.categoriaId && c.topic?.endsWith(`evento:${ev.id}`)) ?? null;
+      if (!esCanalIp(canal, ev.id)) canal = null;
+      canal ??= (await guild.channels.fetch()).find((c) => c?.parentId === ipCfg.categoriaId && esCanalIp(c, ev.id)) ?? null;
       if (!canal) return 'no hay canal de IP';
       await canal.edit({ name: nombreCanal(d.nombre), topic: `IP del evento ${d.nombre} · evento:${ev.id}` });
       return 'renombrado';

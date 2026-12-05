@@ -6,7 +6,7 @@ import {
   eventosConSeguimiento, eventosGuardados, jugador, limpiarSeguimientoEvento, mensajesDeEvento, quitarEvento,
 } from '../datos.js';
 import { exarotonConfigurado, quitarWhitelist } from '../exaroton.js';
-import { nivelDe } from '../util.js';
+import { esCanalIp, nivelDe } from '../util.js';
 import { leerAceptado, mensajesDelRegistro } from './whitelist.js';
 
 const NIVEL = 5;
@@ -56,7 +56,7 @@ async function borrarSeguimiento(guild, eventoId) {
   for (const m of seguimiento.mensajes) await borrarArchivosMensaje(m.id);
   if (!seguimiento.canal) return '—';
   return guild.channels.fetch(seguimiento.canal.canalId)
-    .then((c) => c.delete('Formularios del evento eliminados'))
+    .then((c) => { if (!esCanalIp(c, eventoId)) throw new Error('no es el canal de la IP'); return c.delete('Formularios del evento eliminados'); })
     .then(() => '🗑️ Borrado')
     .catch(() => 'Ya no existía');
 }

@@ -8,7 +8,7 @@ import {
 import {
   actualizarIpProgramada, canalIpDe, eventoDeCanalIp, guardarCanalIp, ipsProgramadas, programarIp, quitarCanalIp, quitarIpProgramada,
 } from '../datos.js';
-import { nivelDe, rolesDesdeNivel, ts } from '../util.js';
+import { esCanalIp, nivelDe, rolesDesdeNivel, ts } from '../util.js';
 import { madridAUtc } from './crearEvento.js';
 import { nombreEventoRegistro, precargarEventos } from './eliminarFormularios.js';
 import { destinatarios } from './mensajeWhitelist.js';
@@ -170,6 +170,7 @@ export function registrarIp(client) {
 export async function agregarAlCanalIp(client, eventoId, userId) {
   let info = canalIpDe(eventoId);
   let canal = info ? await client.channels.fetch(info.canalId).catch(() => null) : null;
+  if (canal && !esCanalIp(canal, eventoId)) canal = null; // apuntado mal (p. ej. un formulario): se olvida
   if (info && !canal) quitarCanalIp(eventoId);
   // Si no está apuntado (canal creado antes de esta función, o datos perdidos), se busca en la categoría
   if (!canal) {
@@ -200,7 +201,7 @@ async function buscarCanalIp(client, eventoId) {
   const categoria = await client.channels.fetch(ipCfg.categoriaId).catch(() => null);
   if (!categoria?.guild) return null;
   const canales = await categoria.guild.channels.fetch().catch(() => categoria.guild.channels.cache);
-  const canal = [...canales.values()].find((c) => c?.parentId === categoria.id && c.topic?.endsWith(`evento:${eventoId}`));
+  const canal = [...canales.values()].find((c) => c?.parentId === categoria.id && esCanalIp(c, eventoId));
   if (!canal) return null;
   const mensajes = await canal.messages.fetch({ limit: 50 }).catch(() => new Map());
   const conIp = [...mensajes.values()].find((m) => m.author?.id === client.user.id && /LA IP ES: `[^`]+`/.test(m.content ?? ''));

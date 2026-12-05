@@ -5,6 +5,9 @@ import { niveles } from './config.js';
 
 export const ts = (ms, f = 'F') => `<t:${Math.floor(ms / 1000)}:${f}>`;
 
+// Canal de /ip de un evento. Los formularios también acaban en «evento:<id>», así que hay que mirar el principio.
+export const esCanalIp = (canal, eventoId) => Boolean(canal?.topic?.startsWith('IP del evento ') && canal.topic.endsWith(`evento:${eventoId}`));
+
 // Convierte milisegundos en algo como "2 años y 3 meses"
 export function duracion(ms) {
   const unidades = [['año', 'años', 525600], ['mes', 'meses', 43200], ['día', 'días', 1440], ['hora', 'horas', 60], ['minuto', 'minutos', 1]];
