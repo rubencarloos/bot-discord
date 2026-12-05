@@ -8,7 +8,7 @@ import {
 } from 'discord.js';
 import { eventos as cfg } from '../config.js';
 import {
-  activarAsistencia, asistenciaActiva, eventosConAsistencia, infoAsistencia, terminarAsistencia,
+  activarAsistencia, asistenciaActiva, duenoDe, eventosConAsistencia, infoAsistencia, terminarAsistencia,
 } from '../datos.js';
 import { exarotonConfigurado, infoServidor, verOps } from '../exaroton.js';
 import { ts } from '../util.js';
@@ -273,6 +273,39 @@ export function registrarAsistencia(client) {
     revisar(client);
     setInterval(() => revisar(client), INTERVALO_MS);
   });
+}
+
+// Usuarios de Discord que salen en el registro de asistencia de un evento.
+// id: la publicación del foro de asistencia o el ID del evento. Devuelve null si no encuentra el registro.
+export async function participantesAsistencia(client, id) {
+  const registro = (x, final) => x?.author?.id === client.user.id
+    && x.embeds?.some((e) => e.footer?.text?.startsWith('Asistencia · evento:') && e.footer.text.endsWith(final));
+  const delEvento = (x) => registro(x, `evento:${id}`);
+  let m = null;
+  const ch = await client.channels.fetch(id).catch(() => null);
+  if (ch?.isThread?.()) m = await ch.fetchStarterMessage().catch(() => null);
+  if (!registro(m, '')) {
+    m = null;
+    const canal = await client.channels.fetch(cfg.asistenciaId).catch(() => null);
+    if (canal?.type === ChannelType.GuildForum) {
+      const activos = await canal.threads.fetchActive().catch(() => ({ threads: new Map() }));
+      const archivados = await canal.threads.fetchArchived({ limit: 100 }).catch(() => ({ threads: new Map() }));
+      for (const h of [...activos.threads.values(), ...archivados.threads.values()]) {
+        if (h.parentId !== canal.id || !h.name?.startsWith('Evento ')) continue;
+        const inicial = await h.fetchStarterMessage().catch(() => null);
+        if (delEvento(inicial)) { m = inicial; break; }
+      }
+    } else if (canal?.isTextBased?.()) {
+      m = (await canal.messages.fetch({ limit: 100 }).catch(() => new Map())).find?.(delEvento) ?? null;
+    }
+  }
+  if (!m) return null;
+  const ids = new Set();
+  for (const l of leerLineas(m)) {
+    const u = l.match(/<@!?(\d+)>/)?.[1] ?? duenoDe(nametagDeLinea(l) ?? '')?.userId;
+    if (u) ids.add(u);
+  }
+  return ids;
 }
 
 export const _test = { revisar, enCurso, leerLineas, nametagDeLinea, RE_INTRO };
