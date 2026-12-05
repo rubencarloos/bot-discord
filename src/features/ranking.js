@@ -1,4 +1,4 @@
-// Ranking de puntos: /puntos añadir | remover | reiniciar y el mensaje del top 10 (el bot lo edita solo)
+// Ranking de puntos: /puntos ver (todos), /puntosstaff añadir | remover | reiniciar y el mensaje del top 10 (el bot lo edita solo)
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelFlags, ChannelType, EmbedBuilder, MessageFlags, ThreadAutoArchiveDuration,
 } from 'discord.js';

@@ -79,7 +79,7 @@ export async function alVerificarse(member) {
   if (edad < cfg.diasCuentaMinimo * DIA) {
     return avisoStaff(client, '📨 Invitación sin puntos: cuenta nueva',
       `<@${member.id}> (invitado por <@${inv.por}>) tiene una cuenta de Discord de solo **${duracion(edad)}** (creada ${ts(member.user.createdTimestamp, 'R')}). `
-      + `No se dan los ${cfg.puntos} pts por si es una multicuenta. Si es legítima, dáselos con \`/puntos añadir\`.`);
+      + `No se dan los ${cfg.puntos} pts por si es una multicuenta. Si es legítima, dáselos con \`/puntosstaff añadir\`.`);
   }
   const hoy = invitadosPor(inv.por).filter((x) => x.puntosVerificado && Date.now() - x.verificado < DIA).length;
   if (hoy >= cfg.maxPorDia) {
