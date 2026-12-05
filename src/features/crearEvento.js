@@ -68,6 +68,28 @@ export function leerHora(texto) {
   return h < 24 && min < 60 ? { h, min } : null;
 }
 
+// Horas para el autocompletado (Discord enseña 25 como mucho), de 00:00 a 23:59:
+//  · sin escribir nada: todas las horas en punto (00:00 … 23:00)
+//  · escribiendo: las que empiezan por eso («2» → 02:00, 02:30, 20:00…23:30 · «18» → 18:00, 18:15, 18:30, 18:45)
+//  · una hora exacta que no esté en la lista («18:10», «7h») también vale
+export function opcionesHora(texto = '') {
+  const t = texto.trim().toLowerCase();
+  const fmt = (h, min) => `${dosCifras(h)}:${dosCifras(min)}`;
+  if (!t) return Array.from({ length: 24 }, (_, h) => fmt(h, 0));
+  const limpio = t.replace(/[:.h\s]/g, '');
+  const paso = limpio.length <= 1 ? 30 : 15; // con una sola cifra salen muchas: cada media hora
+  const todas = [];
+  for (let h = 0; h < 24; h++) for (let min = 0; min < 60; min += paso) todas.push(fmt(h, min));
+  const coincide = (x) => x.startsWith(t) || x.replace(':', '').startsWith(limpio) || (x[0] === '0' && x.slice(1).replace(':', '').startsWith(limpio));
+  const lista = limpio ? todas.filter(coincide) : [];
+  const exacta = leerHora(t);
+  if (exacta) {
+    const x = fmt(exacta.h, exacta.min);
+    if (!lista.includes(x)) lista.unshift(x);
+  }
+  return lista.slice(0, 25);
+}
+
 // "1h-1h 30m" -> minutos del valor más alto (para la hora de fin del evento)
 export function minutosDuracion(texto) {
   const parte = texto.split(/-|–|a /).pop();
@@ -283,11 +305,7 @@ export async function autocompletar(i) {
   }
 
   if (foco.name === 'hora') {
-    const horas = [];
-    for (let h = 10; h <= 23; h++) horas.push(`${dosCifras(h)}:00`, `${dosCifras(h)}:30`);
-    opciones = horas.filter((h) => !texto || h.startsWith(texto) || h.replace(':', '').startsWith(texto))
-      .slice(0, 25).map((h) => ({ name: `${h} (Hora Española)`, value: h }));
-    if (!opciones.length && leerHora(texto)) opciones = [{ name: `${texto} (Hora Española)`, value: texto }];
+    opciones = opcionesHora(texto).map((h) => ({ name: `${h} (Hora Española)`, value: h }));
   }
 
   await i.respond(opciones);

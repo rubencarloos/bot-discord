@@ -16,7 +16,7 @@ export default {
     .addIntegerOption((o) => o.setName('jugadores_max').setDescription('Jugadores máximos aproximados').setMinValue(1).setMaxValue(1000))
     .addStringOption((o) => o.setName('duracion').setDescription('Tiempo aproximado. Ej: 1h-1h 30m').setMaxLength(50))
     .addStringOption((o) => o.setName('fecha').setDescription('Nueva fecha DD/MM/AAAA (elige de la lista)').setAutocomplete(true))
-    .addStringOption((o) => o.setName('hora').setDescription('Nueva hora española HH:MM (elige de la lista)').setAutocomplete(true))
+    .addStringOption((o) => o.setName('hora').setDescription('Nueva hora española HH:MM, de 00:00 a 23:59 (elige o escribe)').setAutocomplete(true))
     .addStringOption((o) => o.setName('premio').setDescription('¿Tiene premio?')
       .addChoices({ name: '🏆 Con premio', value: 'si' }, { name: '❌ Sin premio', value: 'no' }))
     .addStringOption((o) => o.setName('cantidad_premio').setDescription('Cantidad del premio. Ej: 5$-15$').setMaxLength(50))

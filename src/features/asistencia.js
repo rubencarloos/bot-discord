@@ -1,4 +1,5 @@
-// Registro de asistencia: se enciende cuando un op pone /intro en el servidor de Minecraft.
+// Registro de asistencia: se enciende cuando un op pone /intro en el servidor de Minecraft
+// (o solo, si a los config.eventos.introAutomaticoMin minutos de empezar nadie lo ha puesto).
 // Desde ahí, hasta que acaba el evento, mira cada minuto quién está conectado (exaroton)
 // y lo apunta una sola vez en el foro de asistencia (una publicación «Evento NOMBRE» por evento),
 // junto con su usuario de Discord (sacado de las inscripciones aceptadas).
@@ -118,7 +119,17 @@ function leerLineas(m) {
 const nametagDeLinea = (l) => l.match(/^`\d+\.` \S+ `([^`]+)`/)?.[1]?.toLowerCase();
 
 const CAMPO_INICIO = '▶️ Registro iniciado';
-const textoInicio = (info) => (info ? `Por \`${info.por}\` con **/intro** · ${ts(info.desde, 't')}` : null);
+const textoInicio = (info) => {
+  if (!info) return null;
+  if (!info.por) return `🤖 Automático: nadie puso **/intro** en ${cfg.introAutomaticoMin} min · ${ts(info.desde, 't')}`;
+  return `Por \`${info.por}\` con **/intro** · ${ts(info.desde, 't')}`;
+};
+
+// Eventos que empezaron hace más de X minutos, siguen en curso y nadie ha puesto /intro: el registro empieza solo
+export function eventosSinIntro(evs, ahora = Date.now()) {
+  return [...evs.values()].filter((ev) => enCurso(ev, ahora) && !asistenciaActiva(ev.id)
+    && ahora >= ev.scheduledStartTimestamp + cfg.introAutomaticoMin * 60_000);
+}
 const inicioDeMensaje = (m) => m?.embeds[0]?.fields?.find((f) => f.name === CAMPO_INICIO)?.value ?? null;
 
 function construir(ev, lineas, vivo, inicio = null) {
@@ -160,6 +171,12 @@ async function revisar(client) {
       if (!evs) continue;
       const canal = await guild.channels.fetch(cfg.asistenciaId).catch(() => null);
       const canalOk = Boolean(canal && (canal.isTextBased() || canal.type === ChannelType.GuildForum));
+
+      // Si el admin no ha puesto /intro a los X minutos de empezar, se apunta a los conectados igualmente
+      for (const ev of eventosSinIntro(evs)) {
+        activarAsistencia(ev.id, null);
+        console.log(`🤖 Asistencia de «${ev.name}» activada automáticamente (nadie puso /intro en ${cfg.introAutomaticoMin} min)`);
+      }
 
       // Solo los eventos en los que un op ha puesto /intro. Los que ya acabaron pasan a «Asistencia final».
       const activos = [];
@@ -239,7 +256,10 @@ export async function alLeerConsola(client, linea) {
         : '[Tmb] Registro de asistencia NO activado: no hay ningún evento en curso ahora mismo.', 'yellow');
       continue;
     }
-    if (asistenciaActiva(ev.id)) continue; // ya estaba en marcha
+    if (asistenciaActiva(ev.id)) { // ya estaba en marcha
+      if (!infoAsistencia(ev.id)?.por) await avisarJugador(nametag, `[Tmb] El registro de asistencia de «${ev.name}» ya se activó solo (nadie puso /intro en ${cfg.introAutomaticoMin} min).`, 'yellow');
+      continue;
+    }
     activarAsistencia(ev.id, nametag);
     console.log(`▶️ Asistencia de «${ev.name}» activada por ${nametag} (/intro)`);
     await avisarJugador(nametag, `[Tmb] Registro de asistencia activado para «${ev.name}».`, 'green');

@@ -45,6 +45,7 @@ export const eventos = {
   ubicacion: 'Minecraft · Tmb Studio', // lugar que aparece en el evento de Discord
   asistenciaId: '1573814148763222037', // canal donde se apunta quién se conecta durante cada evento
   margenFinMin: 60, // se sigue apuntando gente hasta X minutos después de la hora de fin del evento
+  introAutomaticoMin: 20, // si nadie pone /intro en X minutos desde la hora de inicio, el registro empieza solo
 };
 
 export const casos = {
