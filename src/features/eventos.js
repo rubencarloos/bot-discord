@@ -7,6 +7,7 @@ import { darAlta, duenoDe, staffDe } from '../datos.js';
 import { normativaEvento, pasoMensajesPrivados as md, politicaPremios } from '../textos.js';
 import { nivelDe, ts } from '../util.js';
 import { anadirWhitelist, exarotonConfigurado, quitarWhitelist } from '../exaroton.js';
+import { inscripcionesDe, trasRegistrar } from './inscripciones.js';
 
 const COLOR = { marca: 0x5865f2, paso: 0x3ba55c, aviso: 0xfee75c, peligro: 0xed4245, oro: 0xf1c40f, ok: 0x57f287 };
 const NAMETAG_VALIDO = /^[A-Za-z0-9_]{3,16}$/;
@@ -131,19 +132,37 @@ function reiniciarCaducidad(canal, estado) {
   }, cfg.minutosParaCompletar * 60_000);
 }
 
-async function abrirFormulario(i, eventoId) {
+// confirmado = ha pulsado «Continuar» en el aviso de que ya hizo el formulario (se edita ese mismo aviso)
+async function abrirFormulario(i, eventoId, confirmado = false) {
+  const responder = (p) => (confirmado ? i.update({ embeds: [], components: [], ...p }) : i.reply({ ...p, flags: MessageFlags.Ephemeral }));
   const evento = await buscarEvento(i.guild, eventoId);
-  if (!evento) return i.reply({ content: '❌ Este evento ya no existe.', flags: MessageFlags.Ephemeral });
+  if (!evento) return responder({ content: '❌ Este evento ya no existe.' });
 
   const existente = i.guild.channels.cache.find((c) => c.topic?.includes(`<@${i.user.id}>`) && c.topic.includes(`evento:${eventoId}`));
   if (existente && formularios.has(existente.id)) {
-    return i.reply({
+    return responder({
       content: `📝 Ya tienes un formulario abierto para este evento: ${existente}`,
       components: [fila(new ButtonBuilder().setLabel('Ir al formulario').setEmoji('📝').setStyle(ButtonStyle.Link).setURL(existente.url))],
-      flags: MessageFlags.Ephemeral,
     });
   }
-  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  if (confirmado) await i.deferUpdate();
+  else await i.deferReply({ flags: MessageFlags.Ephemeral });
+
+  // Ya tiene una inscripción de este evento en el registro: se le avisa antes de dejarle hacer otra
+  if (!confirmado) {
+    const previas = await inscripcionesDe(i.client, i.user.id, evento.id)
+      .catch((e) => { console.error('Formulario evento: no pude mirar si ya lo hizo:', e.message); return []; });
+    if (previas.length) {
+      const aviso = new EmbedBuilder()
+        .setTitle('⚠️ Ya has hecho un formulario para este evento')
+        .setDescription(previas.some((p) => p.aceptada)
+          ? 'Si continúas, **el anterior se borrará** y, como **ya estabas aceptado**, tendrás que esperar a que te vuelvan a aceptar en la lista.'
+          : 'Si continúas, **el anterior se borrará** y tendrás que esperar a que te acepten en la lista.')
+        .setColor(COLOR.aviso)
+        .setFooter({ text: 'El anterior se borra cuando termines el nuevo' });
+      return i.editReply({ embeds: [aviso], components: [fila(btn(`ev:continuar:${evento.id}`, 'Continuar', '➡️', ButtonStyle.Danger))] });
+    }
+  }
 
   const nombre = `📝・formulario-${i.user.username}`.toLowerCase().replace(/[^\p{L}\p{N}\p{Emoji_Presentation}・_-]/gu, '').slice(0, 100);
   const canal = await i.guild.channels.create({
@@ -186,6 +205,7 @@ async function abrirFormulario(i, eventoId) {
   });
   await i.editReply({
     content: `✅ Tu formulario está listo en ${canal}`,
+    embeds: [],
     components: [fila(new ButtonBuilder().setLabel('Ir al formulario').setEmoji('📝').setStyle(ButtonStyle.Link).setURL(canal.url))],
   });
 }
@@ -306,16 +326,20 @@ async function registrar(guild, estado, usuario) {
     components: [fila(btn(`ev:aceptar:${estado.eventoId}:${usuario.id}`, 'Aceptar usuario', '✅', ButtonStyle.Success))],
     allowedMentions: { parse: [] },
   };
+  let id;
   if (reg.type === ChannelType.GuildForum) {
     const obligaEtiqueta = reg.flags?.has(ChannelFlags.RequireTag) && reg.availableTags.length > 0;
-    await reg.threads.create({
+    ({ id } = await reg.threads.create({
       name: `${estado.nametag} · ${estado.eventoNombre}`.slice(0, 100),
       message: payload,
       appliedTags: obligaEtiqueta ? [reg.availableTags[0].id] : [],
-    });
+    }));
   } else {
-    await reg.send(payload);
+    ({ id } = await reg.send(payload));
   }
+  // Una inscripción por persona y evento: la anterior se borra (y si estaba aceptada, se deshace)
+  await trasRegistrar(guild.client, { id, userId: usuario.id, eventoId: estado.eventoId })
+    .catch((e) => console.error('Formulario evento: no pude borrar el formulario anterior:', e.message));
 }
 
 // Pide confirmación si el nametag ya pertenece a otra cuenta; si es del staff, no deja aceptar
@@ -508,6 +532,16 @@ export function registrarEventos(client) {
     }
   });
 
+  // Si se va del servidor, se cierra el formulario que tuviera a medias (los del registro los borra inscripciones.js)
+  client.on(Events.GuildMemberRemove, (member) => {
+    for (const [canalId, estado] of formularios) {
+      if (estado.userId !== member.id) continue;
+      clearTimeout(estado.timer);
+      formularios.delete(canalId);
+      member.guild.channels.fetch(canalId).then((c) => c?.delete('Se ha ido del servidor')).catch(() => {});
+    }
+  });
+
   client.on(Events.MessageCreate, async (m) => {
     const estado = formularios.get(m.channelId);
     if (!estado || m.author.id !== estado.userId || estado.paso !== 'nametag') return;
@@ -538,6 +572,7 @@ export function registrarEventos(client) {
       if (i.isButton() && i.customId.startsWith('ev:')) {
         const [, accion, eventoId, userId, mensajeId] = i.customId.split(':');
         if (accion === 'abrir') return await abrirFormulario(i, eventoId);
+        if (accion === 'continuar') return await abrirFormulario(i, eventoId, true);
         if (accion === 'aceptar') return await aceptarUsuario(i, eventoId, userId);
         if (accion === 'noforzar') return await i.update({ content: '❎ Cancelado, no se ha aceptado.', components: [] });
         if (accion === 'forzar') {

@@ -196,6 +196,20 @@ export async function agregarAlCanalIp(client, eventoId, userId) {
   return true;
 }
 
+// Se ha deshecho su aceptación: se le quita el acceso al canal de la IP y de la lista para mencionarle
+export async function quitarDelCanalIp(client, eventoId, userId) {
+  const info = canalIpDe(eventoId);
+  let canal = info ? await client.channels.fetch(info.canalId).catch(() => null) : null;
+  if (canal && !esCanalIp(canal, eventoId)) canal = null;
+  canal ??= (await buscarCanalIp(client, eventoId))?.canal;
+  if (!canal) return false;
+  const p = ipsProgramadas().find((x) => x.canalId === canal.id);
+  if (p?.usuarios.includes(userId)) actualizarIpProgramada(canal.id, { usuarios: p.usuarios.filter((u) => u !== userId) });
+  if (!canal.permissionOverwrites.cache?.has(userId)) return false;
+  await canal.permissionOverwrites.delete(userId, 'Inscripción del evento borrada');
+  return true;
+}
+
 // Busca en la categoría el canal cuyo tema acaba en "evento:<id>" y mira si la IP ya se publicó
 async function buscarCanalIp(client, eventoId) {
   const categoria = await client.channels.fetch(ipCfg.categoriaId).catch(() => null);

@@ -136,6 +136,20 @@ export function quitarEvento(eventoId) {
   return sinEventos;
 }
 
+// Quita un evento a un jugador (se ha borrado su inscripción aceptada). Devuelve true si hay que quitarle
+// de la whitelist: se queda sin eventos (código e IP borrados) o se aceptó antes de los códigos, y no es del staff.
+export function quitarJugadorDeEvento(nametag, eventoId) {
+  const c = k(nametag);
+  const j = datos.jugadores[c];
+  if (!j) return !datos.staff[c];
+  if (!(eventoId in j.eventos)) return false;
+  delete j.eventos[eventoId];
+  const vacio = !Object.keys(j.eventos).length;
+  if (vacio) delete datos.jugadores[c];
+  guardar();
+  return vacio && !datos.staff[c];
+}
+
 // ─── Staff (/micodigo) ───────────────────────────────────────────────────────
 // Registra (o cambia) el nametag de un miembro del staff. nuevo = true genera otro código (y obliga a verificarse otra vez).
 export function registrarStaff(userId, nametag, nuevo = false) {
