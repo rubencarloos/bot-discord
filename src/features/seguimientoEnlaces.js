@@ -10,7 +10,7 @@ import { seguimientoEnlaces as cfg, verificacion } from '../config.js';
 import {
   dejarDeSeguir, estaSeguido, guardarMensajeSeguimiento, invitadosPor, mensajeSeguimiento, seguidos, seguir,
 } from '../datos.js';
-import { ts } from '../util.js';
+import { todosLosMiembros, ts } from '../util.js';
 import { participantesAsistencia } from './asistencia.js';
 import { alUsarInvitacion } from './invitaciones.js';
 
@@ -199,7 +199,7 @@ function sincronizar(client) {
   return enCola(async () => {
     const c = await canal(client);
     const guild = c.guild;
-    const miembros = await guild.members.fetch().catch(() => null);
+    const miembros = await todosLosMiembros(guild).catch((e) => { console.error('Seguimiento (miembros):', e.message); return null; });
     if (!miembros) return;
     if (!antiguosRevisados) {
       try {

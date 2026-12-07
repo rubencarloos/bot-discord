@@ -7,6 +7,7 @@ import { ChannelType, Events } from 'discord.js';
 import { eventos as cfg } from '../config.js';
 import { quitarJugadorDeEvento } from '../datos.js';
 import { exarotonConfigurado, quitarWhitelist } from '../exaroton.js';
+import { todosLosMiembros } from '../util.js';
 import { mensajesDelRegistro } from './whitelist.js';
 
 // `${userId}:${eventoId}` -> Set de ids (en un foro, el id del hilo es el de su primer mensaje)
@@ -138,7 +139,7 @@ async function escanear(client) {
 
   // Quien ya no está en el servidor (si no se puede leer la lista de miembros, no se borra nada)
   let fuera = 0;
-  const miembros = await reg.guild.members.fetch().catch((e) => { console.warn('Inscripciones: no pude leer los miembros:', e.message); return null; });
+  const miembros = await todosLosMiembros(reg.guild).catch((e) => { console.warn('Inscripciones: no pude leer los miembros:', e.message); return null; });
   if (miembros) {
     const usuarios = new Set([...grupos.values()].map((g) => g[0].userId));
     for (const userId of usuarios) {

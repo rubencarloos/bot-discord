@@ -104,7 +104,7 @@ export const verificacionMc = {
 // Ranking de puntos (/puntos) y mensaje del top 10
 export const ranking = {
   canalId: '1576364024080113714', // canal donde está el top 10 (el bot lo edita solo)
-  nivel: 5, // /puntosstaff añadir, remover y reiniciar
+  nivel: 5, // /puntosstaff (añadir, remover, multitud y reiniciar)
   maxPuntos: 100000, // lo máximo que se puede añadir o quitar de una vez
 };
 

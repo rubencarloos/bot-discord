@@ -114,3 +114,35 @@ export async function asegurarMensaje(client, canalId, botonId, payload, obsolet
   if (existente) await existente.edit(payload);
   else await canal.send(payload);
 }
+
+// Todos los miembros del servidor. Discord solo deja pedir la lista entera cada cierto tiempo, así que se comparte la
+// petición entre los que la piden a la vez y se reutiliza un rato (las entradas y salidas ya le llegan al bot solas).
+// Si aun así Discord dice que esperemos, se espera y se repite. Lanza el error si no se puede leer.
+const MIEMBROS_MS = 10 * 60_000;
+const peticionesMiembros = new Map(); // guildId -> { cuando, promesa }
+export async function todosLosMiembros(guild) {
+  const previa = peticionesMiembros.get(guild.id);
+  if (previa && Date.now() - previa.cuando < MIEMBROS_MS) {
+    await previa.promesa;
+    return guild.members.cache;
+  }
+  const pedir = async (intentos = 3) => {
+    try {
+      await guild.members.fetch();
+    } catch (e) {
+      const espera = Number(e.data?.retry_after);
+      if (!espera || intentos <= 1) throw e;
+      await new Promise((r) => { setTimeout(r, Math.min(espera, 60) * 1000 + 500); });
+      await pedir(intentos - 1);
+    }
+  };
+  const promesa = pedir();
+  peticionesMiembros.set(guild.id, { cuando: Date.now(), promesa });
+  try {
+    await promesa;
+  } catch (e) {
+    peticionesMiembros.delete(guild.id);
+    throw e;
+  }
+  return guild.members.cache;
+}
