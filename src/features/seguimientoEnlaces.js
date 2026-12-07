@@ -1,7 +1,7 @@
 // TEMPORAL: lista de la gente que ha entrado con los enlaces de una persona (config.js → seguimientoEnlaces).
-//  · Un mensaje con la lista completa, que siempre queda el último del canal, en tres apartados con puntos:
-//    🎮 han participado en el evento (salen en su registro de asistencia) · 💬 solo están en Discord (verificados)
-//    · ⏳ no se han verificado.
+//  · Un mensaje con la lista completa, que siempre queda el último del canal, en apartados con puntos:
+//    🎮 uno por evento, con los que han participado (salen en su registro de asistencia; si están en varios, suman
+//    los puntos de cada uno) · 💬 solo están en Discord (verificados, en ningún evento) · ⏳ no se han verificado.
 //  · Un aviso cada vez que alguien entra con esos enlaces, se verifica o se va del servidor.
 //  · Al arrancar, se añaden los que ya constaban como invitados por esa persona (y los extras puestos a mano)
 //    y se quitan los que ya no están.
@@ -32,32 +32,29 @@ async function canal(client) {
 }
 
 // ─── Apartados ───────────────────────────────────────────────────────────────
-export const APARTADOS = [
-  { id: 'participado', titulo: '🎮 Usuarios que han participado' },
-  { id: 'discord', titulo: '💬 Usuarios que solo están en Discord' },
-  { id: 'sinVerificar', titulo: '⏳ Usuarios que no se han verificado' },
-];
-
-// participantes: Set de IDs (o null si no se encontró el registro) · verificado(userId) -> boolean
-export function clasificar(lista, participantes, verificado) {
-  const grupos = Object.fromEntries(APARTADOS.map((a) => [a.id, []]));
-  for (const x of lista) {
-    const g = participantes?.has(x.userId) ? 'participado' : verificado(x.userId) ? 'discord' : 'sinVerificar';
-    grupos[g].push(x);
-  }
-  return grupos;
+// eventos: [{ id, nombre, ids: Set (o null si no se encontró el registro) }] · verificado(userId) -> boolean
+// Quien ha estado en varios eventos sale en el apartado de cada uno.
+export function clasificar(lista, eventos, verificado) {
+  const enAlguno = (x) => eventos.some((e) => e.ids?.has(x.userId));
+  const resto = lista.filter((x) => !enAlguno(x));
+  return [
+    ...eventos.map((e) => ({
+      id: e.id, titulo: `🎮 Usuarios que han participado en ${e.nombre}`, puntos: cfg.puntos.participado, usuarios: lista.filter((x) => e.ids?.has(x.userId)),
+    })),
+    { id: 'discord', titulo: '💬 Usuarios que solo están en Discord', puntos: cfg.puntos.discord, usuarios: resto.filter((x) => verificado(x.userId)) },
+    { id: 'sinVerificar', titulo: '⏳ Usuarios que no se han verificado', puntos: cfg.puntos.sinVerificar, usuarios: resto.filter((x) => !verificado(x.userId)) },
+  ];
 }
 
-export function construirLista(grupos, { avisoRegistro = null } = {}) {
-  const total = APARTADOS.reduce((s, a) => s + grupos[a.id].length, 0);
-  const puntos = APARTADOS.reduce((s, a) => s + grupos[a.id].length * cfg.puntos[a.id], 0);
-  const lineas = [`Enlaces de <@${cfg.origenId}>`, `⭐ **${pts(puntos)}** en total`];
-  if (avisoRegistro) lineas.push(`-# ${avisoRegistro}`);
-  for (const a of APARTADOS) {
-    const g = grupos[a.id];
-    lineas.push('', `### ${a.titulo} · ${g.length}`, `-# ${pts(cfg.puntos[a.id])} cada uno · ${pts(g.length * cfg.puntos[a.id])}`);
-    if (!g.length) lineas.push('_Nadie._');
-    g.forEach((x, n) => lineas.push(`\`${String(n + 1).padStart(2, ' ')}.\` <@${x.userId}> · ${x.nombre ?? '?'} · ${ts(x.cuando, 'R')}${x.manual ? ' · ✋' : ''}`));
+// Devuelve un mensaje por cada trozo: Discord no deja pasar de 6000 caracteres entre todos los embeds de un mensaje
+export function construirLista(apartados, { avisos = [] } = {}) {
+  const total = new Set(apartados.flatMap((a) => a.usuarios.map((x) => x.userId))).size;
+  const puntos = apartados.reduce((s, a) => s + a.usuarios.length * a.puntos, 0);
+  const lineas = [`Enlaces de <@${cfg.origenId}>`, `⭐ **${pts(puntos)}** en total`, ...avisos.map((a) => `-# ${a}`)];
+  for (const a of apartados) {
+    lineas.push('', `### ${a.titulo} · ${a.usuarios.length}`, `-# ${pts(a.puntos)} cada uno · ${pts(a.usuarios.length * a.puntos)}`);
+    if (!a.usuarios.length) lineas.push('_Nadie._');
+    a.usuarios.forEach((x, n) => lineas.push(`\`${String(n + 1).padStart(2, ' ')}.\` <@${x.userId}> · ${x.nombre ?? '?'} · ${ts(x.cuando, 'R')}${x.manual ? ' · ✋' : ''}`));
   }
   const trozos = [[]];
   let largo = 0;
@@ -66,41 +63,49 @@ export function construirLista(grupos, { avisoRegistro = null } = {}) {
     trozos.at(-1).push(l);
     largo += l.length + 1;
   }
-  const embeds = trozos.slice(0, 10).map((t) => new EmbedBuilder().setColor(0x5865f2).setDescription(t.join('\n')));
+  const embeds = trozos.map((t) => new EmbedBuilder().setColor(0x5865f2).setDescription(t.join('\n')));
   embeds[0].setTitle(`📋 Unidos con los enlaces · ${total}`);
   embeds.at(-1).setFooter({ text: 'Solo salen los que siguen en el servidor · ✋ añadido a mano · se actualiza solo' }).setTimestamp();
-  return { embeds, allowedMentions: { parse: [] } };
+  return embeds.map((e) => ({ embeds: [e], allowedMentions: { parse: [] } }));
 }
 
 async function datosLista(client) {
   const c = await canal(client);
-  const participantes = await participantesAsistencia(client, cfg.eventoId).catch((e) => { console.error('Seguimiento (asistencia):', e.message); return null; });
+  const eventos = [];
+  for (const { id, nombre } of cfg.eventos) {
+    const r = await participantesAsistencia(client, id).catch((e) => { console.error('Seguimiento (asistencia):', e.message); return null; });
+    eventos.push({ id, nombre: nombre ?? r?.nombre ?? `el evento ${id}`, ids: r?.ids ?? null });
+  }
   const verificado = (id) => Boolean(c.guild.members.cache.get(id)?.roles.cache.has(verificacion.rolVerificadoId));
-  const grupos = clasificar(seguidos(), participantes, verificado);
-  const avisoRegistro = participantes ? null : `⚠️ No encuentro el registro de asistencia de ${cfg.eventoId}: nadie cuenta como participante.`;
-  return { c, payload: construirLista(grupos, { avisoRegistro }), grupos };
+  const apartados = clasificar(seguidos(), eventos, verificado);
+  const avisos = eventos.filter((e) => !e.ids)
+    .map((e) => `⚠️ No encuentro el registro de asistencia de «${e.nombre}»: nadie cuenta como participante de ese evento.`);
+  return { c, mensajes: construirLista(apartados, { avisos }), apartados };
 }
 
-const textoDe = (payload) => JSON.stringify(payload.embeds.map((e) => e.data.description));
+const textoDe = (mensajes) => JSON.stringify(mensajes.map((p) => p.embeds[0].data.description));
+const publicados = () => [mensajeSeguimiento() ?? []].flat(); // antes se guardaba un solo ID
 
 // Borra la lista anterior y la vuelve a mandar, para que quede siempre la última del canal
 async function publicarLista(client) {
-  const { c, payload } = await datosLista(client);
-  const anterior = mensajeSeguimiento();
-  if (anterior) await c.messages.delete(anterior).catch(() => {});
-  const m = await c.send(payload);
-  guardarMensajeSeguimiento(m.id);
-  ultimoTexto = textoDe(payload);
+  const { c, mensajes } = await datosLista(client);
+  for (const id of publicados()) await c.messages.delete(id).catch(() => {});
+  const ids = [];
+  for (const p of mensajes) {
+    ids.push((await c.send(p)).id);
+    guardarMensajeSeguimiento([...ids]);
+  }
+  ultimoTexto = textoDe(mensajes);
 }
 
 // Cada rato: si algo ha cambiado (asistencia, roles), se edita la lista sin moverla
 async function refrescar(client) {
-  const { c, payload } = await datosLista(client);
-  if (textoDe(payload) === ultimoTexto) return;
-  const m = mensajeSeguimiento() && await c.messages.fetch(mensajeSeguimiento()).catch(() => null);
-  if (!m) return publicarLista(client);
-  await m.edit(payload);
-  ultimoTexto = textoDe(payload);
+  const { c, mensajes } = await datosLista(client);
+  if (textoDe(mensajes) === ultimoTexto) return;
+  const actuales = await Promise.all(publicados().map((id) => c.messages.fetch(id).catch(() => null)));
+  if (actuales.length !== mensajes.length || actuales.includes(null)) return publicarLista(client);
+  for (const [n, m] of actuales.entries()) await m.edit(mensajes[n]);
+  ultimoTexto = textoDe(mensajes);
 }
 
 async function avisar(client, texto) {
@@ -133,7 +138,12 @@ function alCambiarRoles(antes, despues) {
   const tiene = despues.roles.cache.has(verificacion.rolVerificadoId);
   if (!antes.partial && antes.roles.cache.has(verificacion.rolVerificadoId) === tiene) return;
   return enCola(async () => {
-    if (tiene) await avisar(despues.client, `✅ **${nombreDe(despues.user)}** (<@${despues.id}>) se ha verificado · +${pts(cfg.puntos.discord - cfg.puntos.sinVerificar)}`);
+    if (tiene) {
+      // Si ya cuenta por algún evento, verificarse no le suma nada
+      const { apartados } = await datosLista(despues.client);
+      const suma = apartados.find((a) => a.id === 'discord').usuarios.some((x) => x.userId === despues.id);
+      await avisar(despues.client, `✅ **${nombreDe(despues.user)}** (<@${despues.id}>) se ha verificado${suma ? ` · +${pts(cfg.puntos.discord - cfg.puntos.sinVerificar)}` : ''}`);
+    }
     await publicarLista(despues.client);
   });
 }

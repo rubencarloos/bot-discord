@@ -276,7 +276,7 @@ export function registrarAsistencia(client) {
 }
 
 // Usuarios de Discord que salen en el registro de asistencia de un evento.
-// id: la publicación del foro de asistencia o el ID del evento. Devuelve null si no encuentra el registro.
+// id: la publicación del foro de asistencia o el ID del evento. Devuelve { ids: Set, nombre } o null si no encuentra el registro.
 export async function participantesAsistencia(client, id) {
   const registro = (x, final) => x?.author?.id === client.user.id
     && x.embeds?.some((e) => e.footer?.text?.startsWith('Asistencia · evento:') && e.footer.text.endsWith(final));
@@ -305,7 +305,7 @@ export async function participantesAsistencia(client, id) {
     const u = l.match(/<@!?(\d+)>/)?.[1] ?? duenoDe(nametagDeLinea(l) ?? '')?.userId;
     if (u) ids.add(u);
   }
-  return ids;
+  return { ids, nombre: m.channel?.name?.match(/^Evento (.+)/)?.[1] ?? null };
 }
 
 export const _test = { revisar, enCurso, leerLineas, nametagDeLinea, RE_INTRO };

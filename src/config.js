@@ -182,7 +182,12 @@ export const seguimientoEnlaces = {
   activado: true,
   origenId: '1377013002783686788', // quien creó los enlaces (también vale el ID del canal al que lleva el enlace)
   canalId: '1578770439780565052', // donde sale la lista y los avisos
-  eventoId: '1578898905695912037', // «El círculo»: quien sale en su registro de asistencia cuenta como que ha participado
+  // Quien sale en el registro de asistencia de un evento cuenta como que ha participado: un apartado y puntos por cada uno.
+  // id: el del evento o el de su publicación en el foro de asistencia · nombre: opcional, si no se saca del registro
+  eventos: [
+    { id: '1578898905695912037', nombre: 'El círculo' },
+    { id: '1579232096206069861' },
+  ],
   extras: ['1352400434232430673', '1268721735818022923', '1523842481198989344'], // añadidos a mano a la lista
-  puntos: { participado: 3, discord: 1, sinVerificar: 0 },
+  puntos: { participado: 3, discord: 1, sinVerificar: 0 }, // participado: por cada evento
 };
