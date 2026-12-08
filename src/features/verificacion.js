@@ -3,7 +3,7 @@ import {
 } from 'discord.js';
 import { verificacion as cfg } from '../config.js';
 import { normas } from '../textos.js';
-import { asegurarMensaje, crearModal, duracion, leerRespuestas, ts } from '../util.js';
+import { asegurarMensaje, crearModal, duracion, leerRespuestas, todosLosMiembros, ts } from '../util.js';
 import { alVerificarse } from './invitaciones.js';
 
 const NORMAS_ID = 'verificacion:normas';
@@ -54,10 +54,49 @@ async function registrarEnForo(client, member, respuestas, aceptoNormas) {
   });
 }
 
+// ─── El rol de entrada sobra en cuanto tienen el de verificado ───────────────
+// Da igual quién se lo haya dado (el formulario, el staff a mano u otro bot).
+const tieneLosDos = (m) => m.roles.cache.has(cfg.rolVerificadoId) && m.roles.cache.has(cfg.rolSinVerificarId);
+const MAX_INTENTOS = 3; // por persona y hora: si otro bot se lo vuelve a poner, no se pelean sin fin
+const intentos = new Map(); // userId -> [horas]
+const enMarcha = new Map(); // userId -> promesa
+
+function quitarRolEntrada(member) {
+  if (enMarcha.has(member.id)) return enMarcha.get(member.id);
+  const recientes = (intentos.get(member.id) ?? []).filter((t) => Date.now() - t < 3600_000);
+  if (recientes.length >= MAX_INTENTOS) {
+    console.warn(`⚠️ Verificación: a ${member.user.username} le vuelven a poner el rol de entrada. ¿Lo da otro bot?`);
+    return Promise.resolve(false);
+  }
+  intentos.set(member.id, [...recientes, Date.now()]);
+  const promesa = member.roles.remove(cfg.rolSinVerificarId, 'Ya está verificado')
+    .then(() => true)
+    .catch((e) => {
+      console.error(`⚠️ Verificación: no pude quitar el rol de entrada a ${member.user.username}: ${e.message}${e.code === 50013 ? ' (el rol del bot tiene que estar por encima de ese rol y tener «Gestionar roles»)' : ''}`);
+      return false;
+    })
+    .finally(() => enMarcha.delete(member.id));
+  enMarcha.set(member.id, promesa);
+  return promesa;
+}
+
+// Al arrancar: los que ya se habían quedado con los dos roles
+async function limpiarRoles(client) {
+  const canal = await client.channels.fetch(cfg.canalId);
+  const pendientes = [...(await todosLosMiembros(canal.guild)).values()].filter((m) => !m.user.bot && tieneLosDos(m));
+  let quitados = 0;
+  for (const m of pendientes) if (await quitarRolEntrada(m)) quitados++;
+  console.log(`Verificación: ${pendientes.length} verificado(s) tenían aún el rol de entrada, quitado a ${quitados}`);
+}
+
 export function registrar(client) {
   client.once(Events.ClientReady, (c) =>
     asegurarMensaje(c, cfg.canalId, NORMAS_ID, mensajePublico(), [ABRIR_ID])
       .catch((e) => console.error('Verificación:', e)));
+  client.once(Events.ClientReady, (c) => limpiarRoles(c).catch((e) => console.error('Verificación (roles):', e.message)));
+  client.on(Events.GuildMemberUpdate, (_, member) => {
+    if (!member.user.bot && tieneLosDos(member)) quitarRolEntrada(member);
+  });
 
   // Al entrar: rol de "sin verificar"
   client.on(Events.GuildMemberAdd, async (member) => {
@@ -103,7 +142,7 @@ export function registrar(client) {
         const respuestas = leerRespuestas(interaction, cfg.preguntas);
 
         await member.roles.add(cfg.rolVerificadoId);
-        await member.roles.remove(cfg.rolSinVerificarId).catch(() => {});
+        await quitarRolEntrada(member);
         await registrarEnForo(interaction.client, member, respuestas, aceptoNormas)
           .catch((e) => console.error('No pude registrar en el foro:', e));
 
@@ -118,3 +157,5 @@ export function registrar(client) {
     }
   });
 }
+
+export const _test = { limpiarRoles };
