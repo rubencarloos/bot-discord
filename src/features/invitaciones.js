@@ -13,16 +13,14 @@ import { actualizarTop, premiar } from './ranking.js';
 
 const cfg = ligaPuntos.invitar;
 const DIA = 86_400_000;
-const usos = new Map(); // guildId -> Map(código -> { usos, por, max, canal })
-// Funciones que se avisan cada vez que alguien entra con una invitación conocida: f(member, { codigo, por, canal })
-export const alUsarInvitacion = new Set();
+const usos = new Map(); // guildId -> Map(código -> { usos, por, max })
 let avisoPermiso = false;
 let cola = Promise.resolve(); // las entradas se miran de una en una para no confundir invitaciones
 
 async function leerInvitaciones(guild) {
   try {
     const invs = await guild.invites.fetch({ cache: false });
-    return new Map(invs.map((x) => [x.code, { usos: x.uses ?? 0, por: x.inviterId ?? x.inviter?.id ?? null, max: x.maxUses ?? 0, canal: x.channelId ?? x.channel?.id ?? null }]));
+    return new Map(invs.map((x) => [x.code, { usos: x.uses ?? 0, por: x.inviterId ?? x.inviter?.id ?? null, max: x.maxUses ?? 0 }]));
   } catch (e) {
     if (!avisoPermiso) {
       avisoPermiso = true;
@@ -32,15 +30,14 @@ async function leerInvitaciones(guild) {
   }
 }
 
-// Qué invitación se ha usado comparando antes/después. Devuelve { codigo, por, canal } o null si no está claro.
+// Qué invitación se ha usado comparando antes/después. Devuelve { codigo, por } o null si no está claro.
 export function invitacionUsada(antes, despues) {
-  const de = ([codigo, x]) => ({ codigo, por: x.por, canal: x.canal ?? null });
   const subieron = [...despues].filter(([c, x]) => x.usos > (antes.get(c)?.usos ?? 0));
-  if (subieron.length === 1) return de(subieron[0]);
+  if (subieron.length === 1) return { codigo: subieron[0][0], por: subieron[0][1].por };
   if (subieron.length) return null; // dos a la vez: no se sabe cuál
   // Una invitación de usos limitados desaparece al gastarse
   const gastadas = [...antes].filter(([c, x]) => !despues.has(c) && x.max && x.usos + 1 >= x.max);
-  return gastadas.length === 1 ? de(gastadas[0]) : null;
+  return gastadas.length === 1 ? { codigo: gastadas[0][0], por: gastadas[0][1].por } : null;
 }
 
 async function alEntrar(member) {
@@ -49,10 +46,8 @@ async function alEntrar(member) {
   const despues = await leerInvitaciones(member.guild);
   if (!despues) return;
   usos.set(member.guild.id, despues);
-  if (!antes) return;
+  if (!antes || invitacionDe(member.id)) return; // si ya había entrado antes, cuenta su primera invitación
   const usada = invitacionUsada(antes, despues);
-  if (usada) for (const f of alUsarInvitacion) await Promise.resolve(f(member, usada)).catch((e) => console.error('Aviso de invitación:', e.message));
-  if (invitacionDe(member.id)) return; // si ya había entrado antes, para los puntos cuenta su primera invitación
   if (!usada?.por || usada.por === member.id) return;
   const invitador = await member.client.users.fetch(usada.por).catch(() => null);
   if (!invitador || invitador.bot) return;
@@ -157,7 +152,7 @@ export function registrarInvitaciones(client) {
     }
   });
   client.on(Events.InviteCreate, (inv) => {
-    usos.get(inv.guild?.id)?.set(inv.code, { usos: inv.uses ?? 0, por: inv.inviterId ?? inv.inviter?.id ?? null, max: inv.maxUses ?? 0, canal: inv.channelId ?? inv.channel?.id ?? null });
+    usos.get(inv.guild?.id)?.set(inv.code, { usos: inv.uses ?? 0, por: inv.inviterId ?? inv.inviter?.id ?? null, max: inv.maxUses ?? 0 });
   });
   client.on(Events.GuildMemberAdd, (member) => {
     cola = cola.then(() => alEntrar(member)).catch((e) => console.error('Invitaciones:', e.message));

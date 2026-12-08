@@ -17,7 +17,7 @@ import { registrarAsistenteCasos } from './features/casosIa.js';
 import { registrarModificarEvento } from './features/modificarEvento.js';
 import { registrarInvitaciones } from './features/invitaciones.js';
 import { registrarActividad } from './features/actividad.js';
-import { registrarSeguimientoEnlaces } from './features/seguimientoEnlaces.js';
+import { registrarLimpiezaSeguimiento } from './features/limpiarSeguimiento.js';
 
 const { DISCORD_TOKEN, CLIENT_ID, GUILD_ID } = process.env;
 if (!DISCORD_TOKEN || !CLIENT_ID) {
@@ -62,7 +62,7 @@ registrarAsistenteCasos(client);
 registrarModificarEvento(client);
 registrarInvitaciones(client);
 registrarActividad(client);
-registrarSeguimientoEnlaces(client);
+registrarLimpiezaSeguimiento(client);
 
 client.once(Events.ClientReady, (c) => console.log(`✅ Conectado como ${c.user.tag}`));
 
