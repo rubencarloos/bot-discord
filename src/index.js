@@ -18,6 +18,7 @@ import { registrarModificarEvento } from './features/modificarEvento.js';
 import { registrarInvitaciones } from './features/invitaciones.js';
 import { registrarActividad } from './features/actividad.js';
 import { registrarLimpiezaSeguimiento } from './features/limpiarSeguimiento.js';
+import { instalarRedSeguridad } from './redSeguridad.js';
 
 const { DISCORD_TOKEN, CLIENT_ID, GUILD_ID } = process.env;
 if (!DISCORD_TOKEN || !CLIENT_ID) {
@@ -47,6 +48,7 @@ const client = new Client({ intents: [
   GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildInvites,
 ] });
 client.commands = commands;
+instalarRedSeguridad(client);
 registrarVerificacion(client);
 registrarMenu(client);
 registrarEventos(client);

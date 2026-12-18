@@ -168,6 +168,17 @@ async function botonReset(i, nametag) {
   return i.editReply({ embeds: [embed], components: [] });
 }
 
+// Durante una caída de exaroton el error se repite en cada reintento: se escribe como mucho uno cada 10 minutos
+let ultimoErrorConsola = 0;
+let erroresCallados = 0;
+function avisarErrorConsola(e) {
+  if (Date.now() - ultimoErrorConsola < 10 * 60_000) { erroresCallados++; return; }
+  const mas = erroresCallados ? ` (y ${erroresCallados} más desde el último aviso)` : '';
+  console.error(`⚠️ Conexión con la consola de exaroton: ${e?.message ?? e}${mas}. Se reintenta sola.`);
+  ultimoErrorConsola = Date.now();
+  erroresCallados = 0;
+}
+
 export function registrarVerificacionMc(client) {
   client.on(Events.InteractionCreate, async (i) => {
     if (!i.isButton() || !i.customId.startsWith('vmc:reset:')) return;
@@ -186,6 +197,8 @@ export function registrarVerificacionMc(client) {
       procesarLinea(d.line).catch((e) => console.error('Verificación MC:', e));
       for (const fn of lectoresConsola) Promise.resolve().then(() => fn(d.line)).catch((e) => console.error('Consola MC:', e));
     });
+    // Si exaroton falla (p. ej. un 503) la conexión se reintenta sola cada 3 s; sin esto el error apagaba el bot entero
+    servidor.getWebsocketClient().on('error', avisarErrorConsola);
     servidor.subscribe('console');
     alCambiarCodigos.add(programarSincronizacion);
     programarSincronizacion();
