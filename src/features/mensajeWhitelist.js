@@ -1,4 +1,4 @@
-// /mensajewhitelist: envía un mensaje privado (con archivos) a los jugadores que rellenaron el formulario de un evento
+// /mensajewhitelist: envía un mensaje privado (con archivos y enlaces de descarga) a los jugadores que rellenaron el formulario de un evento
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
@@ -15,13 +15,33 @@ import { mensajesDelRegistro } from './whitelist.js';
 const NIVEL = 5;
 const MAX_MENSAJE = 1800;
 const PAUSA_MS = 1200; // entre mensaje y mensaje, para no parecer spam a ojos de Discord
-const borradores = new Map(); // id de la interacción -> { eventoId, soloAceptados, archivos }
+const MAX_DISCORD = 2000; // lo máximo que cabe en un mensaje
+const MAX_ENLACES = 5;
+const borradores = new Map(); // id de la interacción -> { eventoId, soloAceptados, conCodigo, archivos, enlaces }
 
-// codigo: el código de verificación del jugador (o null si no hay que ponerlo)
-const cabecera = (texto, conArchivos, codigo = null) =>
+// codigo: el código de verificación del jugador (o null si no hay que ponerlo) · enlaces: de descarga, para archivos pesados
+const cabecera = (texto, conArchivos, codigo = null, enlaces = []) =>
   `**Desde Tmb Studio te han enviado:**\n**Mensaje:**\n${texto}`
   + (codigo ? `\n\n🔐 **RECUERDA QUE TU CÓDIGO DE VERIFICACIÓN ES \`${codigo}\` Y SI NO LO PONES, SERÁS BANEADO**` : '')
+  + (enlaces.length ? `\n\n**${enlaces.length > 1 ? 'Enlaces' : 'Enlace'} de descarga:**\n${enlaces.map((u) => `📥 ${u}`).join('\n')}` : '')
   + (conArchivos ? '\n**Archivos:**' : '');
+
+// Enlaces de descarga escritos en el comando (separados por espacios, comas o saltos de línea).
+// Devuelve { enlaces } o { error } si alguno no es un enlace web.
+export function leerEnlaces(texto) {
+  const trozos = String(texto ?? '').split(/[\s,]+/).filter(Boolean);
+  const enlaces = [];
+  for (const t of trozos) {
+    let url;
+    try { url = new URL(t); } catch { url = null; }
+    if (!url || !['http:', 'https:'].includes(url.protocol)) {
+      return { error: `«${t.slice(0, 100)}» no es un enlace. Tiene que empezar por https:// (cópialo entero desde Mega, Drive, MediaFire…).` };
+    }
+    if (!enlaces.includes(url.href)) enlaces.push(url.href);
+  }
+  if (enlaces.length > MAX_ENLACES) return { error: `Como mucho ${MAX_ENLACES} enlaces de descarga.` };
+  return { enlaces };
+}
 
 // Código de verificación del jugador, solo si ese nametag es de esa misma cuenta de Discord
 function codigoDe(d) {
@@ -60,7 +80,7 @@ export function borrarArchivosMensaje(id) {
 async function enviarA(client, mensaje, d) {
   const files = mensaje.archivos.map((a) => ({ attachment: a.ruta ?? a.url, name: a.nombre }));
   return client.users.fetch(d.userId)
-    .then((u) => u.send({ content: cabecera(mensaje.texto, files.length, mensaje.conCodigo ? codigoDe(d) : null), files, allowedMentions: { parse: [] } }))
+    .then((u) => u.send({ content: cabecera(mensaje.texto, files.length, mensaje.conCodigo ? codigoDe(d) : null, mensaje.enlaces ?? []), files, allowedMentions: { parse: [] } }))
     .then(() => true)
     .catch(() => false);
 }
@@ -103,13 +123,25 @@ export async function comandoMensajeWhitelist(i) {
   if (!eventoId) return i.reply({ content: '❌ Elige el evento de la lista.', flags: MessageFlags.Ephemeral });
   const archivos = [1, 2, 3, 4, 5].map((n) => i.options.getAttachment(`archivo${n}`)).filter(Boolean);
   const grande = archivos.find((a) => a.size > 10 * 1024 * 1024);
-  if (grande) return i.reply({ content: `❌ El archivo **${grande.name}** pesa más de 10 MB y el bot no puede enviarlo.`, flags: MessageFlags.Ephemeral });
+  if (grande) {
+    return i.reply({
+      content: `❌ El archivo **${grande.name}** pesa más de 10 MB y el bot no puede enviarlo. Súbelo a Mega, Drive o MediaFire y pon el enlace en \`enlace_descarga\`.`,
+      flags: MessageFlags.Ephemeral,
+    });
+  }
+  const { enlaces, error } = leerEnlaces(i.options.getString('enlace_descarga'));
+  if (error) return i.reply({ content: `❌ ${error}`, flags: MessageFlags.Ephemeral });
+  const conCodigo = i.options.getBoolean('codigo') ?? false;
+  // Lo que queda libre para el texto: todo tiene que caber en un solo mensaje de Discord
+  const libre = Math.min(MAX_MENSAJE, MAX_DISCORD - cabecera('', archivos.length, conCodigo ? '123456' : null, enlaces).length);
+  if (libre < 50) return i.reply({ content: '❌ Los enlaces son demasiado largos: no dejan sitio para el mensaje. Pon menos o acórtalos.', flags: MessageFlags.Ephemeral });
 
   borradores.set(i.id, {
     eventoId,
     soloAceptados: (i.options.getString('destinatarios') ?? 'aceptados') === 'aceptados',
-    conCodigo: i.options.getBoolean('codigo') ?? false,
+    conCodigo,
     archivos,
+    enlaces,
   });
   setTimeout(() => borradores.delete(i.id), 15 * 60_000).unref();
 
@@ -122,7 +154,7 @@ export async function comandoMensajeWhitelist(i) {
       .setLabel('Mensaje')
       .setStyle(TextInputStyle.Paragraph)
       .setPlaceholder('Escribe aquí el mensaje. Puedes usar saltos de línea, **negrita**, enlaces...')
-      .setMaxLength(MAX_MENSAJE)
+      .setMaxLength(libre)
       .setRequired(true))));
 }
 
@@ -149,7 +181,7 @@ export async function modalMensajeWhitelist(i) {
     flags: MessageFlags.Ephemeral,
   });
   await i.followUp({
-    content: cabecera(b.texto, b.archivos.length, b.conCodigo ? '123456' : null),
+    content: cabecera(b.texto, b.archivos.length, b.conCodigo ? '123456' : null, b.enlaces),
     files: b.archivos.map((a) => ({ attachment: a.url, name: a.name })),
     flags: MessageFlags.Ephemeral,
     allowedMentions: { parse: [] },
@@ -173,7 +205,7 @@ export async function botonMensajeWhitelist(i) {
 
   await i.update({ content: `⏳ Enviando a ${b.lista.length} jugador(es)…`, components: [] });
   // Los archivos se guardan en disco: así se pueden reenviar a los que se acepten más tarde
-  const mensaje = { id, texto: b.texto, conCodigo: b.conCodigo, archivos: await guardarArchivos(id, b.archivos), enviadoA: [], cuando: Date.now() };
+  const mensaje = { id, texto: b.texto, conCodigo: b.conCodigo, enlaces: b.enlaces, archivos: await guardarArchivos(id, b.archivos), enviadoA: [], cuando: Date.now() };
   const fallos = [];
   let enviados = 0;
   for (const d of b.lista) {

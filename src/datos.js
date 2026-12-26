@@ -21,7 +21,7 @@ datos.staff ??= {};
 datos.duenos ??= {};
 datos.ipsProgramadas ??= {}; // id del canal -> { ip, cuando, usuarios: [ids], nombre }  (/ip con hora)
 // Para que a los que se acepten más tarde también les llegue todo:
-datos.mensajesEvento ??= {}; // id del evento -> [{ id, texto, conCodigo, archivos: [{ ruta, nombre }], enviadoA: [ids] }]
+datos.mensajesEvento ??= {}; // id del evento -> [{ id, texto, conCodigo, enlaces: [urls], archivos: [{ ruta, nombre }], enviadoA: [ids] }]
 datos.canalesIp ??= {}; // id del evento -> { canalId, ip, cuando, publicada }
 datos.asistenciaActiva ??= {}; // id del evento -> { desde, por }  (registro de asistencia encendido con /intro)
 datos.eventosPublicados ??= {}; // id del evento -> { canalId, anuncioId, formularioId, datos }  (/crearevento → /modificarevento)

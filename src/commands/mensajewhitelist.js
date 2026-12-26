@@ -12,6 +12,7 @@ const data = new SlashCommandBuilder()
     { name: '📋 Todos los que rellenaron el formulario', value: 'todos' },
   ));
 data.addBooleanOption((o) => o.setName('codigo').setDescription('Código de verificación: añade a cada jugador un recordatorio con su propio código'));
+data.addStringOption((o) => o.setName('enlace_descarga').setDescription('Enlace de descarga para archivos pesados (Mega, Drive, MediaFire…). Varios: sepáralos con espacios').setMaxLength(1000));
 for (let n = 1; n <= 5; n++) data.addAttachmentOption((o) => o.setName(`archivo${n}`).setDescription('Archivo para adjuntar (opcional)'));
 
 export default {
